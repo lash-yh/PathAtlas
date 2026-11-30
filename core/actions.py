@@ -69,7 +69,7 @@ def resolve_name_path(
 
 
 def organize_for_depth_and_alphabetical(list_items: Iterable[Path]) -> list[Path]:
-    return sorted(list(list_items), key=lambda part: (-len(part.parts), part))
+    return sorted(list_items, key=lambda part: (-len(part.parts), part))
 
 
 def build_rename_plan(

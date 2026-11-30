@@ -55,8 +55,8 @@ def scan_entries(
 
 
 def get_name_files(
-    source_path: Path, ignore_list: Collection[str] = (), *, only_pending: bool = True,
-    convention: NamingConvention = "kebab-case",
+        source_path: Path, ignore_list: Collection[str] = (), *, only_pending: bool = True,
+        convention: NamingConvention = "kebab-case",
 ) -> Iterator[Path]:
     """Selecciona archivos; only_pending=False incluye los ya normalizados."""
     try:
