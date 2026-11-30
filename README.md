@@ -279,7 +279,10 @@ Si el archivo de salida ya contiene un objeto JSON válido, se actualizan sus cl
 de primer nivel con la estructura nueva. Una raíz con la misma clave se
 reemplaza; las otras se conservan. Si el JSON existente está mal formado,
 el guardado termina sin sobrescribirlo. Sin `structure_path`, el escáner
-recorre el árbol pero no escribe una instantánea.
+recorre el árbol pero no escribe una instantánea. Las escrituras de PathAtlas
+se coordinan para conservar las raíces de actualizaciones concurrentes. En
+Windows se conserva un archivo de bloqueo junto al JSON, por ejemplo
+`.structure.json.lock`.
 
 Las estadísticas se consultan por separado con
 `utils.file_metadata.get_directory_stats(Path("/ruta"))`, que devuelve
