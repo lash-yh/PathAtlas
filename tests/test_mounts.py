@@ -9,7 +9,7 @@ from core.mounts import find_ssd_mount_point
 
 def test_find_ssd_mount_point(mocker: MockerFixture) -> None:
     # Usar mocking para psutil.disk_partitions
-    mock_partitions = mocker.patch("psutil.disk_partitions")
+    mock_partitions = mocker.patch("core.mounts.disk_partitions")
 
     # Configurar mock data
     part1 = MagicMock()

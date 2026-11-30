@@ -2,15 +2,14 @@
 
 import logging
 from pathlib import Path
-
-import psutil
+from psutil import disk_partitions
 
 
 def find_ssd_mount_point(label_ssd: str | None)-> Path | None:
     if not label_ssd:
         raise ValueError("label_ssd is empty")
 
-    for part in psutil.disk_partitions():
+    for part in disk_partitions():
         mount_point: str = part.mountpoint.rstrip('/')
         if mount_point.endswith(label_ssd):
             logging.info("SSD found — device: %s | mount point: %s | filesystem: %s",
