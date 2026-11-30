@@ -1,32 +1,33 @@
 """Resolución de colisiones, orden y ejecución segura de renombrados."""
 
 import logging
+import uuid
 from collections.abc import Iterable
-from itertools import count
 from pathlib import Path
 
-from utils.text_utils import clean_directory_name, clean_file_name
+from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 
 def _unique_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
     is_directory: bool = False,
 ) -> Path:
-    """Busca un destino libre en disco y en el plan, respetando enlaces rotos."""
+    """Busca un destino libre usando UUID si hay colisiones en disco o en el plan."""
     reserved = reserved_paths if reserved_paths is not None else set()
     if base_path not in reserved and not (base_path.is_symlink() or base_path.exists()):
         return base_path
     stem = base_path.name if is_directory else base_path.stem
     suffix = "" if is_directory else base_path.suffix
-    for n in count(1):
-        candidate = base_path.parent / f"{stem}({n}){suffix}"
+    while True:
+        candidate = base_path.parent / f"{stem}({uuid.uuid4().hex}){suffix}"
         if candidate not in reserved and not (candidate.is_symlink() or candidate.exists()):
             return candidate
-    raise RuntimeError("Could not find a unique path")
 
 
 def resolve_name_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
+    *, file_convention: NamingConvention = "kebab-case",
+    directory_convention: NamingConvention = "kebab-case",
 ) -> Path | None:
     """Limpia el nombre y resuelve colisiones con disco y destinos reservados.
 
@@ -40,9 +41,9 @@ def resolve_name_path(
 
     is_directory = base_path.is_dir()
     if is_directory:
-        new_name: str = clean_directory_name(base_path)
+        new_name: str = clean_directory_name(base_path, directory_convention)
     elif base_path.is_file():
-        new_name: str = clean_file_name(base_path)
+        new_name: str = clean_file_name(base_path, file_convention)
 
     if not new_name or new_name in {".", ".."}:
         raise ValueError(f"new name is empty: {base_path}")
@@ -67,13 +68,19 @@ def organize_for_depth_and_alphabetical(list_items: Iterable[Path]) -> list[Path
     return sorted(list(list_items), key=lambda part: (-len(part.parts), part))
 
 
-def build_rename_plan(list_items: Iterable[Path]) -> list[tuple[Path, Path]]:
+def build_rename_plan(
+    list_items: Iterable[Path], *, file_convention: NamingConvention = "kebab-case",
+    directory_convention: NamingConvention = "kebab-case",
+) -> list[tuple[Path, Path]]:
     """Valida el lote antes de modificarlo y reserva los destinos válidos."""
     plan: list[tuple[Path, Path]] = []
     reserved_paths: set[Path] = set()
     for item in list_items:
         try:
-            new_path = resolve_name_path(item, reserved_paths)
+            new_path = resolve_name_path(
+                item, reserved_paths, file_convention=file_convention,
+                directory_convention=directory_convention,
+            )
             if new_path and new_path != item:
                 reserved_paths.add(new_path)
                 plan.append((item, new_path))
@@ -86,9 +93,16 @@ def build_rename_plan(list_items: Iterable[Path]) -> list[tuple[Path, Path]]:
     return plan
 
 
-def _confirm_name_loss(item: Path, new_path: Path, is_dry_run: bool) -> bool:
+def _confirm_name_loss(
+    item: Path, new_path: Path, is_dry_run: bool, *,
+    file_convention: NamingConvention = "kebab-case",
+    directory_convention: NamingConvention = "kebab-case",
+) -> bool:
     """Advierte de la reducción de longitud sin contar sufijos de colisión."""
-    cleaned_name = clean_directory_name(item) if item.is_dir() else clean_file_name(item)
+    cleaned_name = (
+        clean_directory_name(item, directory_convention) if item.is_dir()
+        else clean_file_name(item, file_convention)
+    )
     lost_characters = len(item.name) - len(cleaned_name)
     if lost_characters <= 4:
         return True
@@ -113,11 +127,21 @@ def _confirm_name_loss(item: Path, new_path: Path, is_dry_run: bool) -> bool:
     return False
 
 
-def rename_files_and_directories(list_items: Iterable[Path], is_dry_run: bool) -> None:
-    plan = build_rename_plan(list_items)
+def rename_files_and_directories(
+    list_items: Iterable[Path], is_dry_run: bool, *,
+    file_convention: NamingConvention = "kebab-case",
+    directory_convention: NamingConvention = "kebab-case",
+) -> None:
+    plan = build_rename_plan(
+        list_items, file_convention=file_convention,
+        directory_convention=directory_convention,
+    )
     for item, new_path in plan:
         try:
-            if not _confirm_name_loss(item, new_path, is_dry_run):
+            if not _confirm_name_loss(
+                item, new_path, is_dry_run, file_convention=file_convention,
+                directory_convention=directory_convention,
+            ):
                 continue
             if is_dry_run:
                 logging.info(

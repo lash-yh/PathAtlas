@@ -1,10 +1,10 @@
 """Recorridos del sistema de archivos y selección de nombres por limpiar."""
 
 import logging
+
 from collections.abc import Collection, Iterator
 from pathlib import Path
-
-from utils.text_utils import clean_directory_name, clean_file_name
+from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 
 type DirectoryTree = dict[str, DirectoryTree | None]
@@ -12,6 +12,7 @@ type DirectoryTree = dict[str, DirectoryTree | None]
 
 def get_name_files(
     source_path: Path, ignore_list: Collection[str] = (), *, only_pending: bool = True,
+    convention: NamingConvention = "kebab-case",
 ) -> Iterator[Path]:
     """Selecciona archivos; only_pending=False incluye los ya normalizados."""
     try:
@@ -25,10 +26,12 @@ def get_name_files(
                 if item.name in ignore_list:
                     continue
 
-                yield from get_name_files(item, ignore_list, only_pending=only_pending)
+                yield from get_name_files(
+                    item, ignore_list, only_pending=only_pending, convention=convention,
+                )
 
             elif item.is_file():
-                if not only_pending or clean_file_name(item) != item.name:
+                if not only_pending or clean_file_name(item, convention) != item.name:
                     yield item
     except PermissionError:
         logging.error("Permission denied — cannot read directory contents: %s", source_path)
@@ -36,6 +39,7 @@ def get_name_files(
 
 def get_name_directories(
     source_path: Path, ignore_list: Collection[str] = (), *, only_pending: bool = True,
+    convention: NamingConvention = "kebab-case",
 ) -> Iterator[Path]:
     """Selecciona directorios; only_pending=False incluye los ya normalizados."""
     try:
@@ -49,10 +53,12 @@ def get_name_directories(
                 if item.name in ignore_list:
                     continue
 
-                if not only_pending or clean_directory_name(item) != item.name:
+                if not only_pending or clean_directory_name(item, convention) != item.name:
                     yield item
 
-                yield from get_name_directories(item, ignore_list, only_pending=only_pending)
+                yield from get_name_directories(
+                    item, ignore_list, only_pending=only_pending, convention=convention,
+                )
     except PermissionError:
         logging.error("Permission denied — cannot read directory contents: %s", source_path)
 

@@ -1,6 +1,8 @@
 from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
+from uuid import UUID
 
 from core.actions import rename_files_and_directories, resolve_name_path
 from core.traversal import build_directory_tree, get_name_directories, get_name_files
@@ -51,14 +53,20 @@ def test_directory_link_cycle_is_skipped(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
-def test_broken_collision_links_are_preserved(tmp_path: Path, dry_run: bool) -> None:
+def test_broken_collision_links_are_preserved(
+    tmp_path: Path, dry_run: bool, mocker: MockerFixture,
+) -> None:
     original = tmp_path / "Hola.TXT"
     original.write_text("content")
-    links = [tmp_path / "hola.txt", tmp_path / "hola(1).txt"]
+    links = [tmp_path / "hola.txt", tmp_path / f"hola({UUID(int=1).hex}).txt"]
     target = tmp_path / "missing"
     for link in links:
         link.symlink_to(target)
-    expected = tmp_path / "hola(2).txt"
+    mocker.patch(
+        "core.actions.uuid.uuid4",
+        side_effect=[UUID(int=1), UUID(int=2)] * 2,
+    )
+    expected = tmp_path / f"hola({UUID(int=2).hex}).txt"
     assert resolve_name_path(original) == expected
     rename_files_and_directories([original], dry_run)
     for link in links:
@@ -72,19 +80,19 @@ def test_broken_collision_links_are_preserved(tmp_path: Path, dry_run: bool) -> 
         assert not original.exists()
 
 
-def test_target_symlink_to_source_is_preserved(tmp_path: Path) -> None:
+def test_target_symlink_to_source_is_preserved(tmp_path: Path, uuid_hex: str) -> None:
     original = tmp_path / "Hola.TXT"
     original.write_text("content")
     link = tmp_path / "hola.txt"
     link.symlink_to(original)
-    assert resolve_name_path(original) == tmp_path / "hola(1).txt"
+    assert resolve_name_path(original) == tmp_path / f"hola({uuid_hex}).txt"
     rename_files_and_directories([original], False)
     assert link.is_symlink()
     assert link.readlink() == original
-    assert (tmp_path / "hola(1).txt").read_text() == "content"
+    assert (tmp_path / f"hola({uuid_hex}).txt").read_text() == "content"
 
 
-def test_broken_link_blocks_directory_destination(tmp_path: Path) -> None:
+def test_broken_link_blocks_directory_destination(tmp_path: Path, uuid_hex: str) -> None:
     original = tmp_path / "Mi Carpeta"
     original.mkdir()
     (original / "content.txt").write_text("content")
@@ -92,4 +100,4 @@ def test_broken_link_blocks_directory_destination(tmp_path: Path) -> None:
     link.symlink_to(tmp_path / "missing", target_is_directory=True)
     rename_files_and_directories([original], False)
     assert link.is_symlink()
-    assert (tmp_path / "mi-carpeta(1)" / "content.txt").read_text() == "content"
+    assert (tmp_path / f"mi-carpeta({uuid_hex})" / "content.txt").read_text() == "content"

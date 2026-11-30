@@ -1,5 +1,6 @@
 from pathlib import Path
 import logging
+import re
 import subprocess
 import sys
 
@@ -28,12 +29,15 @@ def test_cli_groups_file_and_directory_renames(
         cwd=tmp_path, capture_output=True, text=True, check=True,
     )
 
+    collision = re.search(r"A\.TXT -> (a\([0-9a-f]{32}\)\.txt)\n", result.stderr)
+    assert collision is not None
+    collision_name = collision.group(1)
     assert result.stdout == ""
     assert result.stderr == (
         "INFO: Antes de la normalización: 4 archivos y 1 directorios\n"
         "INFO: Recorrido inicial: 3 archivos y 1 directorios pendientes de renombrar\n"
         f"{child}\n"
-        "A.TXT -> a(1).txt\n"
+        f"A.TXT -> {collision_name}\n"
         "B.TXT -> b.txt\n"
         f"{root}\n"
         "C.TXT -> c.txt\n"
@@ -44,7 +48,7 @@ def test_cli_groups_file_and_directory_renames(
         f"{0 if run else 1} directorios pendientes de renombrar\n"
     )
     if run:
-        assert (root / "mi-carpeta" / "a(1).txt").read_text() == "first"
+        assert (root / "mi-carpeta" / collision_name).read_text() == "first"
         assert (root / "mi-carpeta" / "a.txt").read_text() == "existing"
     else:
         assert (child / "A.TXT").read_text() == "first"

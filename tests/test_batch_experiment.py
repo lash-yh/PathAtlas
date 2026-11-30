@@ -19,7 +19,7 @@ def test_batches_keep_every_name_in_order(workers: int, count: int) -> None:
 @pytest.mark.parametrize("workers", [0, 2, 4, 8])
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_batch_pipeline_matches_current_with_nested_collisions_and_ignores(
-    tmp_path: Path, workers: int, dry_run: bool,
+    tmp_path: Path, workers: int, dry_run: bool, uuid_hex: str,
 ) -> None:
     current, candidate = tmp_path / "actual", tmp_path / "prototipo"
     # 402 archivos fuerzan colisiones entre lotes y varios padres.
@@ -34,7 +34,7 @@ def test_batch_pipeline_matches_current_with_nested_collisions_and_ignores(
     if dry_run:
         assert snapshot(candidate) == before
     else:
-        assert (candidate / "carpeta-000" / "sub-carpeta" / "informe-00024(1).txt").read_text() == "49"
+        assert (candidate / "carpeta-000" / "sub-carpeta" / f"informe-00024({uuid_hex}).txt").read_text() == "49"
         assert (candidate / "Ignorada" / "No Cambiar.TXT").read_text() == "ignorado"
 
 
@@ -44,7 +44,7 @@ def test_batch_confirmation_stays_on_main_thread_and_preserves_content(
 ) -> None:
     root = tmp_path / "root"
     root.mkdir()
-    source = root / "Copy of Informe.TXT"
+    source = root / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("contenido")
     link = root / "Enlace.TXT"
     link.symlink_to(source)

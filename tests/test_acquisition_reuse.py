@@ -7,6 +7,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from core import actions
+from utils.text_utils import NamingConvention
 from experiments.acquisition_reuse import MODES, count_operations, run_tree
 from experiments.batch_names import make_tree, snapshot
 
@@ -15,7 +16,7 @@ from experiments.batch_names import make_tree, snapshot
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_acquisition_reuse_matches_destinations_and_contents(
     tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
-    mode: str, dry_run: bool,
+    mode: str, dry_run: bool, uuid_hex: str,
 ) -> None:
     reference = tmp_path / "actual"
     candidate = tmp_path / "candidato"
@@ -28,7 +29,7 @@ def test_acquisition_reuse_matches_destinations_and_contents(
         (root / "01.").mkdir()
         (root / "Carpeta").write_text("archivo")
         (root / "01. Carpeta").mkdir()
-        (root / "Copy of Informe.TXT").write_text("confirmacion")
+        (root / "¡¡¡¡¡¡¡¡Informe.TXT").write_text("confirmacion")
         (root / "Enlace.TXT").symlink_to("no-existe")
         before = snapshot(root)
         caplog.clear()
@@ -43,7 +44,7 @@ def test_acquisition_reuse_matches_destinations_and_contents(
             assert snapshot(root) == before
         else:
             assert (root / "carpeta").read_text() == "archivo"
-            assert (root / "carpeta(1)").is_dir()
+            assert (root / f"carpeta({uuid_hex})").is_dir()
             assert (root / "informe.txt").read_text() == "confirmacion"
     assert snapshot(reference) == snapshot(candidate)
     assert previews[0] == previews[1]
@@ -52,14 +53,16 @@ def test_acquisition_reuse_matches_destinations_and_contents(
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("change", ["destination", "source_link", "source_type", "removed"])
 def test_disk_changes_after_acquisition_still_require_live_validation(
-    tmp_path: Path, mocker: MockerFixture, mode: str, change: str,
+    tmp_path: Path, mocker: MockerFixture, mode: str, change: str, uuid_hex: str,
 ) -> None:
     source = tmp_path / "01. Informe"
     source.mkdir()
     target = tmp_path / "informe"
     planner = actions.build_rename_plan
 
-    def change_then_plan(items: list[Path]) -> list[tuple[Path, Path]]:
+    def change_then_plan(
+        items: list[Path], **kwargs: NamingConvention,
+    ) -> list[tuple[Path, Path]]:
         if change == "destination":
             target.write_text("ocupante")
         else:
@@ -68,19 +71,19 @@ def test_disk_changes_after_acquisition_still_require_live_validation(
                 source.symlink_to("externo")
             elif change == "source_type":
                 source.write_text("ahora archivo")
-        return planner(items)
+        return planner(items, **kwargs)
 
     mocker.patch.object(actions, "build_rename_plan", side_effect=change_then_plan)
     run_tree(tmp_path, mode)
     if change == "destination":
         assert target.read_text() == "ocupante"
-        assert (tmp_path / "informe(1)").is_dir()
+        assert (tmp_path / f"informe({uuid_hex})").is_dir()
     elif change == "source_link":
         assert source.is_symlink()
         assert not target.exists()
     elif change == "source_type":
         # Los prefijos numéricos solo se eliminan de directorios.
-        assert (tmp_path / "01.-informe").read_text() == "ahora archivo"
+        assert (tmp_path / "01.informe").read_text() == "ahora archivo"
         assert not target.exists()
     else:
         assert not source.exists() and not target.exists()
@@ -95,8 +98,10 @@ def test_late_destination_is_not_overwritten(
     target = tmp_path / "informe.txt"
     planner = actions.build_rename_plan
 
-    def plan_then_occupy(items: list[Path]) -> list[tuple[Path, Path]]:
-        plan = planner(items)
+    def plan_then_occupy(
+        items: list[Path], **kwargs: NamingConvention,
+    ) -> list[tuple[Path, Path]]:
+        plan = planner(items, **kwargs)
         target.write_text("ocupante tardio")
         return plan
 
@@ -121,9 +126,9 @@ def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("answer", ["s", "n"])
 def test_reused_name_preserves_loss_confirmation_with_collision(
-    tmp_path: Path, mocker: MockerFixture, mode: str, answer: str,
+    tmp_path: Path, mocker: MockerFixture, mode: str, answer: str, uuid_hex: str,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("original")
     target = tmp_path / "informe.txt"
     target.write_text("existente")
@@ -131,7 +136,7 @@ def test_reused_name_preserves_loss_confirmation_with_collision(
     run_tree(tmp_path, mode)
     confirmation.assert_called_once()
     assert target.read_text() == "existente"
-    collision = tmp_path / "informe(1).txt"
+    collision = tmp_path / f"informe({uuid_hex}).txt"
     assert collision.exists() == (answer == "s")
     assert (collision if answer == "s" else source).read_text() == "original"
 
@@ -140,7 +145,7 @@ def test_reused_name_preserves_loss_confirmation_with_collision(
 def test_source_becoming_symlink_during_confirmation_is_skipped(
     tmp_path: Path, mocker: MockerFixture, mode: str,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("original")
     outside = tmp_path / "externo"
     outside.write_text("protegido")

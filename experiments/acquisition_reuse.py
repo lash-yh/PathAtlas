@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 from core import actions, traversal
 from experiments.batch_names import make_tree, snapshot
-from utils.text_utils import clean_directory_name, clean_file_name
+from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 MODES = ("actual", "reutilizar_dos_recorridos", "reutilizar_un_recorrido")
 
@@ -60,12 +60,12 @@ def run_tree(root: Path, mode: str, dry_run: bool = False) -> None:
         files = [path for path, directory in entries if not directory]
         directories = [path for path, directory in entries if directory]
     else:
-        def remember_file(path: Path) -> str:
-            names[path, False] = clean_file_name(path)
+        def remember_file(path: Path, convention: NamingConvention = "kebab-case") -> str:
+            names[path, False] = clean_file_name(path, convention)
             return names[path, False]
 
-        def remember_directory(path: Path) -> str:
-            names[path, True] = clean_directory_name(path)
+        def remember_directory(path: Path, convention: NamingConvention = "kebab-case") -> str:
+            names[path, True] = clean_directory_name(path, convention)
             return names[path, True]
 
         with ExitStack() as stack:
@@ -77,13 +77,13 @@ def run_tree(root: Path, mode: str, dry_run: bool = False) -> None:
     items = [*actions.organize_for_depth_and_alphabetical(files),
              *actions.organize_for_depth_and_alphabetical(directories)]
 
-    def cached_file(path: Path) -> str:
+    def cached_file(path: Path, convention: NamingConvention = "kebab-case") -> str:
         key = (path, False)
-        return names[key] if key in names else clean_file_name(path)
+        return names[key] if key in names else clean_file_name(path, convention)
 
-    def cached_directory(path: Path) -> str:
+    def cached_directory(path: Path, convention: NamingConvention = "kebab-case") -> str:
         key = (path, True)
-        return names[key] if key in names else clean_directory_name(path)
+        return names[key] if key in names else clean_directory_name(path, convention)
 
     with ExitStack() as stack:
         if mode != "actual":

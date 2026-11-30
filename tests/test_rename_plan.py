@@ -1,6 +1,6 @@
 import logging
-import sys
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from pytest_mock import MockerFixture
@@ -10,19 +10,19 @@ from core.actions import (
     rename_files_and_directories,
 )
 from core.traversal import get_name_directories, get_name_files
-from utils.text_utils import clean_directory_name, clean_file_name, clean_name
+from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name, clean_name
 
 
 @pytest.mark.parametrize("name, expected", [
     ("Programación en C++ y C#", "programacion-en-c++-y-c#"),
-    ("C++ & C# (Nivel 2) [50%] @Casa!", "c++-&-c#-(nivel-2)-[50%]-@casa!"),
-    ("A!.TXT", "a!.txt"),
-    ("A?.TXT", "a?.txt" if sys.platform.startswith("linux") else "a.txt"),
-    ("A*.TXT", "a*.txt" if sys.platform.startswith("linux") else "a.txt"),
+    ("C++ & C# (Nivel 2) [50%] @Casa!", "c++-&-c#-(nivel-2)-[50%]-@casa"),
+    ("A!.TXT", "a.txt"),
+    ("A?.TXT", "a.txt"),
+    ("A*.TXT", "a.txt"),
     ("a(1).txt", "a(1).txt"),
-    (".env", ".env"),
-    ("archivo.tar.gz", "archivo.tar.gz"),
-    ("COPY_OF Reporte", "reporte"),
+    (".env", "env"),
+    ("archivo.tar.gz", "archivo-tar.gz"),
+    ("COPY_OF Reporte", "copy-of-reporte"),
     ("nombre<con>caracteres:invalidos", "nombre-con-caracteres-invalidos"),
 ])
 def test_normalization_preserves_details_and_is_stable(name: str, expected: str) -> None:
@@ -42,23 +42,26 @@ def test_directory_numeric_prefixes_are_removed_in_one_pass() -> None:
 
 
 def test_preview_and_execution_have_identical_collision_destinations(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, mocker: MockerFixture,
 ) -> None:
+    # Cada planificación recibe la misma secuencia para comparar las tres etapas.
+    values = [UUID(int=index) for index in range(1, 5)]
+    generate = mocker.patch("core.actions.uuid.uuid4", side_effect=values)
     sources = [tmp_path / name for name in ("Á.TXT", "A.TXT", "A!.TXT", "A?.TXT", "á.TXT")]
     for index, source in enumerate(sources):
         source.write_text(str(index))
     plan = build_rename_plan(sources)
     assert len({target for _, target in plan}) == len(plan)
-    expected_names = (["a.txt", "a(1).txt", "a!.txt", "a?.txt", "a(2).txt"]
-                      if sys.platform.startswith("linux")
-                      else ["a.txt", "a(1).txt", "a!.txt", "a(2).txt", "a(3).txt"])
+    expected_names = ["a.txt", *(f"a({value.hex}).txt" for value in values)]
     assert [target.name for _, target in plan] == expected_names
+    generate.side_effect = values
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(sources, True)
     preview = [record.getMessage().split(" -> ")[1] for record in caplog.records]
     assert preview == [str(target) for _, target in plan]
     assert all(source.exists() for source in sources)
     caplog.clear()
+    generate.side_effect = values
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(sources, False)
     actual = [record.getMessage().split(" -> ")[1] for record in caplog.records]
@@ -95,7 +98,9 @@ def test_invalid_names_are_logged_before_any_rename_and_batch_continues(
         assert (tmp_path / "mi-archivo.txt").read_text() == "content"
 
 
-def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path) -> None:
+def test_nested_directory_collisions_are_stable_after_second_run(
+    tmp_path: Path, uuid_hex: str,
+) -> None:
     for parent_name in ("Á", "A"):
         parent = tmp_path / parent_name
         parent.mkdir()
@@ -108,8 +113,8 @@ def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path)
     rename_files_and_directories([*files, *directories], False)
     before = {str(path.relative_to(tmp_path)): path.read_text() for path in tmp_path.rglob("*") if path.is_file()}
     assert len(before) == 4
-    assert {path.name for path in tmp_path.iterdir()} == {"a", "a(1)"}
-    assert {path.name for path in (tmp_path / "a").iterdir()} == {"mi-carpeta.v1", "mi-carpeta.v1(1)"}
+    assert {path.name for path in tmp_path.iterdir()} == {"a", f"a({uuid_hex})"}
+    assert {path.name for path in (tmp_path / "a").iterdir()} == {"mi-carpeta-v1", f"mi-carpeta-v1({uuid_hex})"}
     files = list(get_name_files(tmp_path, []))
     directories = list(get_name_directories(tmp_path, []))
     assert files == [] and directories == []
@@ -118,16 +123,18 @@ def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path)
     assert after == before
 
 
-def test_files_and_directories_share_destination_reservations(tmp_path: Path) -> None:
+def test_files_and_directories_share_destination_reservations(
+    tmp_path: Path, uuid_hex: str,
+) -> None:
     file = tmp_path / "Carpeta"
     file.write_text("content")
     directory = tmp_path / "01. Carpeta"
     directory.mkdir()
     plan = build_rename_plan([file, directory])
-    assert plan == [(file, tmp_path / "carpeta"), (directory, tmp_path / "carpeta(1)")]
+    assert plan == [(file, tmp_path / "carpeta"), (directory, tmp_path / f"carpeta({uuid_hex})")]
     rename_files_and_directories([file, directory], False)
     assert (tmp_path / "carpeta").read_text() == "content"
-    assert (tmp_path / "carpeta(1)").is_dir()
+    assert (tmp_path / f"carpeta({uuid_hex})").is_dir()
 
 
 def test_newly_occupied_destination_is_skipped_without_overwrite(
@@ -137,8 +144,10 @@ def test_newly_occupied_destination_is_skipped_without_overwrite(
     source.write_text("original")
     target = tmp_path / "mi-archivo.txt"
     planner = build_rename_plan
-    def concurrent_plan(items: list[Path]) -> list[tuple[Path, Path]]:
-        plan = planner(items)
+    def concurrent_plan(
+        items: list[Path], **kwargs: NamingConvention,
+    ) -> list[tuple[Path, Path]]:
+        plan = planner(items, **kwargs)
         target.write_text("new occupant")
         return plan
     mocker.patch("core.actions.build_rename_plan", side_effect=concurrent_plan)
@@ -161,13 +170,13 @@ def test_question_mark_and_asterisk_are_filtered_outside_linux(mocker: MockerFix
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_reported_names_have_normalized_destinations_with_collisions(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
-    name: str, normalized: str, dry_run: bool,
+    name: str, normalized: str, dry_run: bool, uuid_hex: str,
 ) -> None:
     source = tmp_path / name
     source.write_text("original")
     existing = tmp_path / normalized
     existing.write_text("existente")
-    expected = existing.with_name(f"{existing.stem}(1){existing.suffix}")
+    expected = existing.with_name(f"{existing.stem}({uuid_hex}){existing.suffix}")
     candidates = list(get_name_files(tmp_path))
 
     assert candidates == [source]

@@ -1,5 +1,6 @@
 import pytest
 from pathlib import Path
+from uuid import UUID
 from pytest_mock import MockerFixture
 
 from core.actions import (
@@ -14,11 +15,13 @@ def test_unique_path_no_collision(mocker: MockerFixture) -> None:
     # Si la ruta no existe, debe retornar la original
     path = Path("/tmp/documento.txt")
     mocker.patch.object(Path, "exists", return_value=False)
+    generate = mocker.patch("core.actions.uuid.uuid4")
 
     assert _unique_path(path) == path
+    generate.assert_not_called()
 
-def test_unique_path_with_collision(mocker: MockerFixture) -> None:
-    # Simular colisiones: documento.txt existe, pero documento(1).txt no
+def test_unique_path_with_collision(mocker: MockerFixture, uuid_hex: str) -> None:
+    # Simular que documento.txt existe y el destino con UUID está libre.
     path = Path("/tmp/documento.txt")
 
     def mock_exists(self: Path) -> bool:
@@ -29,7 +32,42 @@ def test_unique_path_with_collision(mocker: MockerFixture) -> None:
     mocker.patch.object(Path, "exists", autospec=True, side_effect=mock_exists)
 
     result = _unique_path(path)
-    assert result == Path("/tmp/documento(1).txt")
+    assert result == Path(f"/tmp/documento({uuid_hex}).txt")
+
+
+@pytest.mark.parametrize("collision", ["file", "directory", "reserved", "symlink"])
+@pytest.mark.parametrize("is_directory", [False, True])
+def test_unique_path_retries_uuid_collisions(
+    tmp_path: Path, mocker: MockerFixture, collision: str, is_directory: bool,
+) -> None:
+    base = tmp_path / "documento.v1"
+    base.touch()
+    stem = "documento.v1" if is_directory else "documento"
+    suffix = "" if is_directory else ".v1"
+    occupied = tmp_path / f"{stem}({UUID(int=1).hex}){suffix}"
+    reserved: set[Path] = set()
+    if collision == "file":
+        occupied.touch()
+    elif collision == "directory":
+        occupied.mkdir()
+    elif collision == "symlink":
+        occupied.symlink_to(tmp_path / "missing")
+    else:
+        reserved.add(occupied)
+    generate = mocker.patch(
+        "core.actions.uuid.uuid4", side_effect=[UUID(int=1), UUID(int=2)],
+    )
+
+    assert _unique_path(base, reserved, is_directory) == (
+        tmp_path / f"{stem}({UUID(int=2).hex}){suffix}"
+    )
+    assert generate.call_count == 2
+
+
+def test_unique_path_respects_reserved_base(tmp_path: Path, uuid_hex: str) -> None:
+    base = tmp_path / "documento.txt"
+
+    assert _unique_path(base, {base}) == tmp_path / f"documento({uuid_hex}).txt"
 
 def test_resolve_name_path_file_no_collision(mocker: MockerFixture) -> None:
     path = Path("/tmp/Documento Importante!.txt")
@@ -39,7 +77,7 @@ def test_resolve_name_path_file_no_collision(mocker: MockerFixture) -> None:
     mocker.patch.object(Path, "exists", return_value=False)
 
     result = resolve_name_path(path)
-    assert result == Path("/tmp/documento-importante!.txt")
+    assert result == Path("/tmp/documento-importante.txt")
 
 def test_resolve_name_path_directory(mocker: MockerFixture) -> None:
     path = Path("/tmp/01. Mi Carpeta")
@@ -93,7 +131,7 @@ def test_rename_dry_run_keeps_original_file(tmp_path: Path) -> None:
     assert not (tmp_path / "mi-archivo.txt").exists()
 
 
-def test_rename_collision_preserves_existing_file(tmp_path: Path) -> None:
+def test_rename_collision_preserves_existing_file(tmp_path: Path, uuid_hex: str) -> None:
     original = tmp_path / "Mi Archivo.TXT"
     original.write_text("nuevo")
     existing = tmp_path / "mi-archivo.txt"
@@ -102,7 +140,7 @@ def test_rename_collision_preserves_existing_file(tmp_path: Path) -> None:
     rename_files_and_directories([original], is_dry_run=False)
 
     assert existing.read_text() == "anterior"
-    assert (tmp_path / "mi-archivo(1).txt").read_text() == "nuevo"
+    assert (tmp_path / f"mi-archivo({uuid_hex}).txt").read_text() == "nuevo"
     assert not original.exists()
 
 

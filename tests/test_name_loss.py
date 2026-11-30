@@ -13,7 +13,7 @@ def test_large_name_loss_requires_confirmation(
     tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
     answer: str, directory: bool,
 ) -> None:
-    source = tmp_path / ("0001. Informe" if directory else "Copy of Informe.TXT")
+    source = tmp_path / ("0001. Informe" if directory else "¡¡¡¡¡¡¡¡Informe.TXT")
     if directory:
         source.mkdir()
     else:
@@ -35,7 +35,7 @@ def test_large_name_loss_requires_confirmation(
 def test_rejected_rename_keeps_source_and_continues_batch(
     tmp_path: Path, mocker: MockerFixture, answer: str,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("original")
     safe = tmp_path / "Otro.TXT"
     safe.write_text("otro")
@@ -52,7 +52,7 @@ def test_rejected_rename_keeps_source_and_continues_batch(
 def test_unavailable_input_skips_lossy_rename(
     tmp_path: Path, mocker: MockerFixture, error: type[Exception],
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.touch()
     mocker.patch("builtins.input", side_effect=error)
 
@@ -79,7 +79,7 @@ def test_at_most_four_characters_lost_needs_no_confirmation(
 def test_preview_reports_loss_without_prompting_or_changing_files(
     tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("contenido")
     confirm = mocker.patch("builtins.input")
 
@@ -94,7 +94,7 @@ def test_preview_reports_loss_without_prompting_or_changing_files(
 
 
 def test_collision_suffix_does_not_hide_five_character_loss(
-    tmp_path: Path, mocker: MockerFixture,
+    tmp_path: Path, mocker: MockerFixture, uuid_hex: str,
 ) -> None:
     source = tmp_path / "001. Informe"
     source.mkdir()
@@ -105,5 +105,5 @@ def test_collision_suffix_does_not_hide_five_character_loss(
     rename_files_and_directories([source], False)
 
     confirm.assert_called_once()
-    assert (tmp_path / "informe(1)").is_dir()
+    assert (tmp_path / f"informe({uuid_hex})").is_dir()
     assert existing.is_dir()

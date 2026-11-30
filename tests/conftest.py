@@ -1,7 +1,16 @@
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock
+from uuid import UUID
 from pytest_mock import MockerFixture
+
+
+@pytest.fixture
+def uuid_hex(mocker: MockerFixture) -> str:
+    """UUID fijo para comprobar destinos de colisión en pruebas de integración."""
+    value = UUID("12345678-1234-4567-89ab-123456789abc")
+    mocker.patch("core.actions.uuid.uuid4", return_value=value)
+    return value.hex
 
 @pytest.fixture
 def mock_directory_structure(mocker: MockerFixture) -> MagicMock:

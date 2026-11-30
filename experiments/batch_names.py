@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 from core import actions
 from core.traversal import get_name_directories, get_name_files
-from utils.text_utils import clean_directory_name, clean_file_name
+from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 BATCH_SIZE = 50
 
@@ -60,10 +60,13 @@ def run_tree(root: Path, workers: int | None, dry_run: bool = False) -> None:
     names = prepare_names(
         [(path, False) for path in files] + [(path, True) for path in directories], workers
     )
+    def cached_name(path: Path, convention: NamingConvention = "kebab-case") -> str:
+        return names[path]
+
     # Se inyectan funciones puras, sin alterar el código de producción.
     with (
-        patch.object(actions, "clean_file_name", names.__getitem__),
-        patch.object(actions, "clean_directory_name", names.__getitem__),
+        patch.object(actions, "clean_file_name", cached_name),
+        patch.object(actions, "clean_directory_name", cached_name),
     ):
         actions.rename_files_and_directories(items, dry_run)
 
