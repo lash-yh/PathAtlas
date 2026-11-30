@@ -110,3 +110,17 @@ def test_clean_directory_name_removes_only_leading_numeric_prefixes(
 @pytest.mark.parametrize("name", ["01.", "01. 02.", "---", "¡¿?!", "01•"])
 def test_clean_directory_name_returns_empty_without_valid_title(name: str) -> None:
     assert clean_directory_name(Path(name)) == ""
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("01!Fotos", "fotos"), (" 01 - Fotos", "fotos"),
+    ("01?!02•2024Fotos", "2024fotos"), ("０１：Fotos", "fotos"),
+])
+def test_directory_prefix_is_stable_after_normalization(name: str, expected: str) -> None:
+    assert clean_directory_name(Path(name)) == expected
+    assert clean_directory_name(Path(expected)) == expected
+
+
+def test_uuid_remains_a_valid_directory_title_after_numeric_prefix() -> None:
+    title = "(123456781234456789ab123456789abc)"
+    assert clean_directory_name(Path(f"01. {title}")) == title
