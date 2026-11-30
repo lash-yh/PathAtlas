@@ -1,0 +1,12 @@
+# Sufijo del punto de montaje que se pasa a find_ssd_mount_point.
+# Puede omitirse al usar el subcomando path.
+mount_point_label = "SSD"
+
+# Nombres exactos: no se renombran ni se recorren estas carpetas o su contenido.
+ignore = [".git", "__pycache__", "node_modules", "build", "dist"]
+
+[naming]
+# Opciones: kebab-case, snake_case, camelCase, CamelCase, PascalCase,
+# SCREAMING_SNAKE_CASE. Las extensiones siempre se normalizan a minúsculas.
+files = "kebab-case"
+directories = "kebab-case"

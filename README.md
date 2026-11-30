@@ -12,13 +12,13 @@ invocan desde código; la CLI se encarga del renombrado.
 ## Características Principales
 
 *   **Normalización y renombrado:**
-    *   Convierte nombres y extensiones a minúsculas, elimina tildes, unifica espacios y guiones bajos como guiones y conserva signos compatibles como `+`, `#`, `!`, `%` y paréntesis.
-    *   Elimina expresiones como `Copy of` y prefijos numéricos iniciales en nombres de carpetas.
-    *   Gestión automática de colisiones agregando sufijos numéricos (ej: `nombre(1).txt`) para evitar sobrescribir archivos existentes.
+    *   Aplica la convención elegida para archivos y carpetas, elimina tildes y conserva signos compatibles como `+`, `#`, `%` y paréntesis. Las extensiones se normalizan a minúsculas.
+    *   Elimina prefijos numéricos iniciales en nombres de carpetas y separa las palabras de nombres como `miArchivo` o `HTTPServer`.
+    *   Gestión automática de colisiones agregando `uuid4().hex` entre paréntesis para evitar sobrescribir archivos existentes.
     *   Procesa primero los archivos y después las carpetas, de mayor a menor profundidad y con orden alfabético dentro de cada nivel.
     *   Omite enlaces simbólicos y carpetas excluidas; solicita confirmación al aplicar un cambio que reduzca el nombre en más de cuatro caracteres.
 *   **Configuración y vista previa:**
-    *   Carga y valida `config.json` una vez por ejecución.
+    *   Carga y valida `config.toml` una vez por ejecución.
     *   Muestra los cambios agrupados por carpeta y permite revisarlos antes de usar `--run`.
 *   **Funciones disponibles desde Python:**
     *   Construye árboles con diccionarios para directorios y `null` para archivos al serializarlos a JSON.
@@ -27,28 +27,42 @@ invocan desde código; la CLI se encarga del renombrado.
 
 ### Configuración Avanzada
 
-La CLI lee `config.json` desde el directorio de trabajo actual, también al usar
+La CLI lee `config.toml` desde el directorio de trabajo actual, también al usar
 el subcomando `path`. Ejecuta los comandos desde la raíz del repositorio.
 Ejemplo de configuración:
 
-```json
-{
-    "mount_point_label": "SSD",
-    "ignore": [
-        ".git",
-        "__pycache__",
-        "node_modules",
-        "build",
-        "dist"
-    ]
-}
+```toml
+# Se pasa a find_ssd_mount_point; puede omitirse al usar path.
+mount_point_label = "SSD"
+
+# Estas carpetas conservan su nombre y no se recorre su contenido.
+ignore = [".git", "__pycache__", "node_modules", "build", "dist"]
+
+[naming]
+files = "kebab-case"
+directories = "kebab-case"
 ```
 
-*   **Esquema del JSON**:
-    *   `mount_point_label`: Sufijo del punto de montaje que se buscará cuando no se indique una ruta. El subcomando `path` no requiere esta etiqueta.
-    *   `ignore`: Lista de nombres exactos de carpetas que se omiten junto con todo su contenido durante el renombrado. La comparación distingue mayúsculas y minúsculas; no admite patrones ni rutas completas.
-*   **Gestión de exclusiones**: Añade, por ejemplo, `.venv` o `venv` si hay entornos virtuales dentro de la ruta que vas a procesar. Los archivos y carpetas ocultos no se excluyen automáticamente.
-*   Las claves `_comment_*` del archivo incluido son anotaciones; el cargador ignora las claves adicionales.
+*   `mount_point_label`: Sufijo del punto de montaje que se buscará cuando no se indique una ruta. El subcomando `path` no requiere esta etiqueta.
+*   `ignore`: Lista de nombres exactos de carpetas que se omiten junto con todo su contenido. La comparación distingue mayúsculas y minúsculas; no admite patrones ni rutas completas.
+*   `naming.files` y `naming.directories`: Convención aplicada a cada tipo de entrada. Ambas usan `kebab-case` si se omiten.
+
+| Convención | Resultado para `Mi Archivo.TXT` |
+| :--- | :--- |
+| `kebab-case` | `mi-archivo.txt` |
+| `snake_case` | `mi_archivo.txt` |
+| `camelCase` | `miArchivo.txt` |
+| `CamelCase` o `PascalCase` | `MiArchivo.txt` |
+| `SCREAMING_SNAKE_CASE` | `MI_ARCHIVO.txt` |
+
+TOML admite comentarios con `#`. Las claves adicionales se ignoran. Para migrar
+una configuración anterior, traslada `mount_point_label` e `ignore` de
+`config.json` a `config.toml` con la sintaxis anterior; la CLI ya no lee JSON
+como configuración. Si no necesitas detectar una unidad, omite la etiqueta:
+TOML no admite `null`.
+
+Las entradas ocultas, cuyo nombre empieza por `.`, se omiten automáticamente.
+Añade `venv` u otras carpetas visibles a `ignore` si deben quedar excluidas.
 
 ### Detección de Dispositivos y Puntos de Montaje (psutil)
 
@@ -69,7 +83,7 @@ termina sin escanear.
 ## Arquitectura y Entorno
 
 *   **Python >= 3.13** y **`uv`** para gestionar el entorno y las dependencias.
-*   **Dependencias declaradas en `pyproject.toml`:** `magic-python>=0.4.0`, `psutil>=7.2.2` y `pytest>=9.0.3`. La enumeración de particiones usa `psutil`; el flujo actual no importa `magic-python`.
+*   **Dependencias declaradas en `pyproject.toml`:** `magic-python>=0.4.0`, `psutil>=7.2.2`, `pytest>=9.0.3` y `tomlkit>=0.15.3`. La enumeración de particiones usa `psutil`; la configuración se lee con `tomlkit`.
 *   **Desarrollo y pruebas:** el grupo `dev` incluye `pytest` y `pytest-mock`.
 *   **Biblioteca estándar:** `pathlib`, `json`, `unicodedata` y `logging`, entre otros módulos. Las dependencias se fijan en `uv.lock`.
 
@@ -86,7 +100,7 @@ termina sin escanear.
     ```
 
 3.  **Configurar y revisar los renombrados:**
-    Ajusta `config.json` y ejecuta una vista previa sobre una carpeta:
+    Ajusta `config.toml` y ejecuta una vista previa sobre una carpeta:
     ```bash
     uv run main.py path "/ruta/Mis Archivos"
     ```
@@ -135,7 +149,7 @@ uv run main.py path --help
 | Módulo | Responsabilidad |
 | :--- | :--- |
 | `main.py` | Argumentos de la CLI, logging y coordinación del renombrado. |
-| `core/config_loader.py` | Carga única y validación de la configuración JSON. |
+| `core/config_loader.py` | Carga única y validación de la configuración TOML. |
 | `core/mounts.py` | Detección del punto de montaje configurado. |
 | `core/traversal.py` | Recorrido recursivo, exclusiones, selección de nombres y construcción del árbol. |
 | `core/actions.py` | Orden de renombrado, resolución de colisiones y ejecución o vista previa. |
@@ -170,7 +184,7 @@ modos.
 
 El subcomando `path` permite indicar un directorio sin depender de la detección
 de la unidad. Acepta rutas absolutas, relativas y `~`; la ruta debe existir y ser un
-directorio. Las exclusiones de `config.json` también se aplican a este modo.
+directorio. Las exclusiones de `config.toml` también se aplican a este modo.
 
 ```bash
 # Vista previa
@@ -186,30 +200,30 @@ buscando el punto de montaje configurado.
 
 ### Normalización y validación de renombrados
 
-La limpieza conserva símbolos y puntuación como `+`, `#`, `!`, `%`, `&`,
-paréntesis y puntos. En Linux también conserva `?` y `*`; en otros sistemas
-los sustituye por separadores. Los caracteres `<>:"/\\|` y los de control
-se sustituyen por separadores. Se mantienen las reglas de minúsculas,
-eliminación de tildes, espacios/guiones bajos a guiones y eliminación de
-prefijos numéricos en directorios. El punto medio `·` se convierte en un
-separador y los separadores consecutivos se reducen a un solo guion.
-También se eliminan expresiones `Copy of` (incluidas las variantes con
-guiones, guiones bajos o puntos medios) y puntos finales.
+La limpieza elimina tildes y convierte espacios, guiones bajos, guiones,
+comillas, puntos, comas, el punto medio `·` y los signos `*?!¡¿` en separadores.
+También separa límites de mayúsculas como `miArchivo` o `HTTPServer` antes de
+aplicar la convención elegida. Conserva símbolos como `+`, `#`, `%`, `&` y
+paréntesis. Los caracteres `<>:"/\\|` y los de control se sustituyen por
+separadores. Los prefijos numéricos separados del título se eliminan solo de
+los directorios; `2024Fotos` conserva el año.
 
-Ejemplos:
+Ejemplos con `kebab-case`:
 
 - `Programación en C++ y C#.TXT` → `programacion-en-c++-y-c#.txt`.
-- `Copy of Informe.TXT` → `informe.txt`.
+- `Copy of Informe.TXT` → `copy-of-informe.txt`.
 - `Aportación.PDF` → `aportacion.pdf` (también con tilde descompuesta en Unicode).
 - `r5-·-Cuadro de Aportación.PDF` → `r5-cuadro-de-aportacion.pdf`.
 - Carpeta `01. Mis Documentos` → `mis-documentos`.
-- En Linux, `A!.TXT` → `a!.txt` y `A?.TXT` → `a?.txt`.
-- Un sufijo de colisión como `archivo(1).txt` se conserva en ejecuciones posteriores.
+- `A!.TXT` y `A?.TXT` → `a.txt`.
+- `MiArchivo.TXT` → `mi-archivo.txt`.
+- Un UUID de colisión se conserva en ejecuciones posteriores, incluso con `SCREAMING_SNAKE_CASE`.
 
 Antes de modificar el lote se validan todos los nombres y se reservan los
 destinos para archivos y directorios. La vista previa y la ejecución usan
-ese mismo procedimiento; con el mismo estado inicial asignan los mismos
-destinos. Los nombres vacíos o inválidos se registran como errores y se
+ese mismo procedimiento. Cada ejecución genera nuevos UUID para las colisiones;
+los destinos de dos ejecuciones independientes pueden tener sufijos distintos.
+Los nombres vacíos o inválidos se registran como errores y se
 omiten, continuando con los demás elementos. Los enlaces simbólicos se
 omiten como origen y cuentan como destinos ocupados, incluso si están rotos.
 
@@ -217,8 +231,8 @@ omiten como origen y cuentan como destinos ocupados, incluso si están rotos.
 
 Si la limpieza reduce el nombre en más de 4 caracteres, se muestran el nombre
 original, el destino, el nombre limpio, las longitudes y el porcentaje de
-reducción. Por ejemplo, `Copy of Informe.TXT` → `informe.txt` pierde 8 de
-19 caracteres (42.1%). El cálculo incluye la extensión y excluye los sufijos
+reducción. Por ejemplo, la carpeta `0001. Informe` → `informe` pierde 6 de
+13 caracteres (46.2%). El cálculo incluye la extensión y excluye los sufijos
 añadidos por colisiones, para que estos no oculten la pérdida.
 
 En la vista previa solo se muestra el aviso. Con `--run`, cada renombrado
@@ -233,15 +247,18 @@ mantienen la longitud.
 
 ### Carga de configuración
 
-`main()` carga y valida `config.json` una sola vez mediante `load_config()`.
-Las consultas de `ignore` y `mount_point_label` usan el resultado en memoria;
-los recorridos reciben las exclusiones directamente, sin abrir el JSON.
+`main()` carga y valida `config.toml` una sola vez mediante `load_config()`.
+Las consultas de `ignore`, `mount_point_label` y `naming` usan el resultado en
+memoria; los recorridos reciben las exclusiones y la convención directamente,
+sin volver a abrir el TOML.
 Cambiar el archivo durante el proceso no modifica la configuración de ese lote.
 Cada nueva ejecución vuelve a cargar el archivo, sin estado global compartido.
 
-El JSON debe ser un objeto; `ignore` debe ser una lista de strings y
-`mount_point_label`, si se proporciona, un string no vacío o `null`.
-Si falta `ignore`, se usa una lista vacía. La etiqueta solo es obligatoria
+El archivo se lee con `tomlkit`. `ignore` debe ser
+una lista de strings y `mount_point_label`, si se proporciona, un string no
+vacío. `[naming]` debe ser una tabla y sus convenciones deben pertenecer a las
+opciones documentadas. Si falta `ignore`, se usa una lista vacía. La etiqueta
+solo es obligatoria
 para detectar una unidad; el subcomando `path` no la necesita. Si el archivo
 falta, no puede leerse o es inválido, la CLI registra el error y termina
 con código 2 antes de escanear o renombrar.
@@ -256,7 +273,7 @@ from pathlib import Path
 from core.config_loader import load_config
 from core.scanner import scanner_structure_directories
 
-config = load_config(Path("config.json"))
+config = load_config(Path("config.toml"))
 scanner_structure_directories(
     Path("/ruta"), config["ignore"], Path("structure.json")
 )
@@ -348,7 +365,7 @@ Se encontraron estas repeticiones:
 
 La caché del prototipo distingue `(ruta, es_directorio)`. Una ruta que cambia
 de directorio a archivo necesita las reglas de archivo: `01. Informe` se
-convierte en `informe` como directorio y en `01.-informe` como archivo. Por eso
+convierte en `informe` como directorio y en `01.informe` como archivo. Por eso
 no basta con recordar el nombre usando solo la ruta. Tampoco conviene resolver
 colisiones durante el recorrido: cambiaría el orden de asignación de sufijos.
 Se mantienen archivos primero y directorios de mayor a menor profundidad.

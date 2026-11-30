@@ -79,13 +79,15 @@ def main() -> None:
 
     dry_run = not args.run
 
-    config_path = Path.cwd() / "config.json"
+    config_path = Path.cwd() / "config.toml"
     try:
         config = load_config(config_path)
     except (OSError, ValueError) as error:
         logging.error("Cannot load config from %s: %s", config_path, error)
         parser.exit(2)
     ignore_list = frozenset(config["ignore"])
+    file_convention = config["naming"]["files"]
+    directory_convention = config["naming"]["directories"]
 
     if args.command == 'path':
         source_path = args.directory
@@ -106,17 +108,20 @@ def main() -> None:
     )
 
     files = organize_for_depth_and_alphabetical(
-        get_name_files(source_path, ignore_list))
+        get_name_files(source_path, ignore_list, convention=file_convention))
 
     directories = organize_for_depth_and_alphabetical(
-        get_name_directories(source_path, ignore_list))
+        get_name_directories(source_path, ignore_list, convention=directory_convention))
 
     logging.info(
         "Recorrido inicial: %d archivos y %d directorios pendientes de renombrar",
         len(files), len(directories), extra={"scan_summary": True},
     )
 
-    rename_files_and_directories([*files, *directories], dry_run)
+    rename_files_and_directories(
+        [*files, *directories], dry_run, file_convention=file_convention,
+        directory_convention=directory_convention,
+    )
 
     after_files, after_directories = _count_entries(source_path, ignore_list)
     logging.info(
@@ -136,8 +141,12 @@ def main() -> None:
             extra={"scan_summary": True},
         )
 
-    remaining_files = sum(1 for _ in get_name_files(source_path, ignore_list))
-    remaining_directories = sum(1 for _ in get_name_directories(source_path, ignore_list))
+    remaining_files = sum(
+        1 for _ in get_name_files(source_path, ignore_list, convention=file_convention)
+    )
+    remaining_directories = sum(
+        1 for _ in get_name_directories(source_path, ignore_list, convention=directory_convention)
+    )
     logging.info(
         "Recorrido final: %d archivos y %d directorios pendientes de renombrar",
         remaining_files, remaining_directories, extra={"scan_summary": True},

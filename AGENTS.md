@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-`main.py` provides the command-line entry point for scanning a configured drive and renaming files and directories. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering; `core/config_loader.py` loads cached JSON configuration and builds directory trees; `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names, while `utils/helpers.py` provides file metadata helpers. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
+`main.py` provides the command-line entry point for scanning a configured drive and renaming files and directories. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering; `core/config_loader.py` loads and validates TOML configuration and builds directory trees; `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names, while `utils/helpers.py` provides file metadata helpers. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
 
 ## Build, Test, and Development Commands
 
@@ -30,4 +30,4 @@ History includes short `fix:` and `feat:` subjects alongside plain descriptive m
 
 ## Configuration & Filesystem Safety
 
-`config.json` controls `mount_point_label` and ignored directory names. Verify the selected mount point before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.
+`config.toml` controls naming conventions, `mount_point_label`, and ignored directory names. Verify the selected mount point before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.

@@ -64,8 +64,8 @@ def test_scanner_structure_directories_no_config(mocker: MockerFixture) -> None:
 def test_scanner_saves_using_loaded_config_after_config_file_is_deleted(tmp_path: Path) -> None:
     import json
     from core.config_loader import load_config
-    config_path = tmp_path / "config.json"
-    config_path.write_text('{"ignore": ["Ignorada"]}')
+    config_path = tmp_path / "config.toml"
+    config_path.write_text('ignore = ["Ignorada"]')
     selected = tmp_path / "Mi Proyecto"
     selected.mkdir()
     (selected / "file.txt").touch()

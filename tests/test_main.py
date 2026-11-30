@@ -14,7 +14,7 @@ from main import main
 def test_cli_groups_file_and_directory_renames(
     tmp_path: Path, run: bool,
 ) -> None:
-    (tmp_path / "config.json").write_text('{"ignore": []}')
+    (tmp_path / "config.toml").write_text('ignore = []')
     root = tmp_path / "selected"
     child = root / "Mi Carpeta"
     child.mkdir(parents=True)
@@ -69,7 +69,7 @@ def test_path_command_preserves_safety_and_ignores(
     ignored.mkdir()
     ignored_file = ignored / 'No Cambiar.TXT'
     ignored_file.write_text('ignorado')
-    (tmp_path / 'config.json').write_text('{"ignore": ["Ignorada"]}')
+    (tmp_path / 'config.toml').write_text('ignore = ["Ignorada"]')
     mount = mocker.patch('main.find_ssd_mount_point')
     argv = ['main.py', 'path', 'Mis Archivos']
     if run_position == 'before':
@@ -123,7 +123,7 @@ def test_default_command_still_uses_configured_mount(
     tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, run: bool
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / 'config.json').write_text('{"mount_point_label": "SSD", "ignore": []}')
+    (tmp_path / 'config.toml').write_text('mount_point_label = "SSD"\nignore = []')
     source = tmp_path / 'Mi Archivo.TXT'
     source.write_text('contenido')
     mount = mocker.patch('main.find_ssd_mount_point', return_value=tmp_path)
@@ -140,7 +140,7 @@ def test_default_command_still_uses_configured_mount(
 
 def test_path_command_expands_home(mocker: MockerFixture) -> None:
     mocker.patch('sys.argv', ['main.py', 'path', '~'])
-    mocker.patch('main.load_config', return_value={'ignore': [], 'mount_point_label': None})
+    mocker.patch('main.load_config', return_value={'ignore': [], 'mount_point_label': None, 'naming': {'files': 'kebab-case', 'directories': 'kebab-case'}})
     files = mocker.patch('main.get_name_files', return_value=[])
     mocker.patch('main.get_name_directories', return_value=[])
 
@@ -155,10 +155,10 @@ def test_main_reads_config_once_for_all_queries_and_recursive_scans(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture,
     path_mode: bool, run: bool,
 ) -> None:
-    import json
+    import tomlkit
     monkeypatch.chdir(tmp_path)
-    config_path = tmp_path / "config.json"
-    config_path.write_text('{"mount_point_label": "SSD", "ignore": ["Ignorada"]}')
+    config_path = tmp_path / "config.toml"
+    config_path.write_text('mount_point_label = "SSD"\nignore = ["Ignorada"]')
     selected = tmp_path / "selected"
     child = selected / "Mi Carpeta" / "Sub Carpeta"
     child.mkdir(parents=True)
@@ -170,7 +170,7 @@ def test_main_reads_config_once_for_all_queries_and_recursive_scans(
     mocker.patch("main.find_ssd_mount_point", return_value=selected)
     loader = mocker.spy(__import__("main"), "load_config")
     opened = mocker.spy(Path, "open")
-    parsed = mocker.spy(json, "load")
+    parsed = mocker.spy(tomlkit, "load")
     mocker.patch("sys.argv", ["main.py"] + (["path", str(selected)] if path_mode else []) + (["--run"] if run else []))
     main()
     loader.assert_called_once_with(config_path)
@@ -181,14 +181,14 @@ def test_main_reads_config_once_for_all_queries_and_recursive_scans(
     assert renamed.exists() == run
 
 
-@pytest.mark.parametrize("payload", [None, "{invalid", "[]", '{"ignore": ".git"}'])
+@pytest.mark.parametrize("payload", [None, "[invalid", "[]", 'ignore = ".git"', '[naming]\nfiles = "invalid"'])
 def test_main_stops_before_scanning_when_config_cannot_be_loaded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture,
     caplog: pytest.LogCaptureFixture, payload: str | None,
 ) -> None:
     monkeypatch.chdir(tmp_path)
     if payload is not None:
-        (tmp_path / "config.json").write_text(payload)
+        (tmp_path / "config.toml").write_text(payload)
     mocker.patch("sys.argv", ["main.py", "path", str(tmp_path), "--run"])
     files = mocker.patch("main.get_name_files")
     directories = mocker.patch("main.get_name_directories")
@@ -206,7 +206,7 @@ def test_default_command_reports_missing_mount_label(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "config.json").write_text('{"ignore": []}')
+    (tmp_path / "config.toml").write_text('ignore = []')
     mocker.patch("sys.argv", ["main.py"])
     mount = mocker.patch("main.find_ssd_mount_point")
     with pytest.raises(SystemExit) as error:
@@ -221,7 +221,7 @@ def test_main_warns_when_total_counts_change(
     caplog: pytest.LogCaptureFixture, removed_kind: str,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "config.json").write_text('{"ignore": []}')
+    (tmp_path / "config.toml").write_text('ignore = []')
     root = tmp_path / "selected"
     root.mkdir()
     file = root / "Mi Archivo.TXT"
@@ -230,7 +230,7 @@ def test_main_warns_when_total_counts_change(
     directory.mkdir()
     mocker.patch("sys.argv", ["main.py", "path", str(root), "--run"])
 
-    def simulate_missing_entry(items: list[Path], dry_run: bool) -> None:
+    def simulate_missing_entry(items: list[Path], dry_run: bool, **kwargs: str) -> None:
         assert not dry_run
         assert set(items) == {file, directory}
         if removed_kind == "file":
