@@ -16,7 +16,7 @@ invocan desde código; la CLI se encarga del renombrado.
     *   Elimina prefijos numéricos iniciales en nombres de carpetas y separa las palabras de nombres como `miArchivo` o `HTTPServer`.
     *   Gestión automática de colisiones agregando `uuid4().hex` entre paréntesis para evitar sobrescribir archivos existentes.
     *   Procesa primero los archivos y después las carpetas, de mayor a menor profundidad y con orden alfabético dentro de cada nivel.
-    *   Omite enlaces simbólicos y carpetas excluidas; solicita confirmación al aplicar un cambio que reduzca el nombre en más de cuatro caracteres.
+    *   Omite enlaces simbólicos y carpetas excluidas; omite y registra cualquier cambio que acorte el nombre.
 *   **Configuración y vista previa:**
     *   Carga y valida `config.toml` una vez por ejecución.
     *   Muestra los cambios agrupados por carpeta y permite revisarlos antes de usar `--run`.
@@ -227,23 +227,14 @@ Los nombres vacíos o inválidos se registran como errores y se
 omiten, continuando con los demás elementos. Los enlaces simbólicos se
 omiten como origen y cuentan como destinos ocupados, incluso si están rotos.
 
-### Confirmación por pérdida de caracteres
+### Pérdida de caracteres
 
-Si la limpieza reduce el nombre en más de 4 caracteres, se muestran el nombre
-original, el destino, el nombre limpio, las longitudes y el porcentaje de
-reducción. Por ejemplo, la carpeta `0001. Informe` → `informe` pierde 6 de
-13 caracteres (46.2%). El cálculo incluye la extensión y excluye los sufijos
-añadidos por colisiones, para que estos no oculten la pérdida.
-
-En la vista previa solo se muestra el aviso. Con `--run`, cada renombrado
-que supere el umbral requiere responder `s` o `sí` (también acepta `y` o
-`yes`). Una respuesta vacía, negativa o una entrada no disponible omite ese
-renombrado y continúa con el lote. Los renombrados de los demás elementos,
-incluidos los de carpetas contenedoras, siguen su curso.
-
-Esta medida expresa reducción de longitud; no evalúa el significado de lo
-eliminado ni cuenta como pérdida los cambios de mayúsculas o tildes que
-mantienen la longitud.
+Tanto la vista previa como `--run` omiten los cambios que acorten el nombre
+limpio y continúan con el lote. El aviso indica el origen, el destino y
+cuántos caracteres se perderían. El cálculo incluye la extensión y se hace
+antes de añadir el UUID de colisión. Por ejemplo, `Informe!.TXT` conserva su
+nombre porque `informe.txt` pierde un carácter. `Programación.TXT` sí puede
+pasar a `programacion.txt` porque ambos nombres tienen la misma longitud.
 
 ### Carga de configuración
 
@@ -328,8 +319,7 @@ medianas de cinco repeticiones. Los datos completos están en
 
 Todos los modos produjeron los mismos destinos y contenidos. Las pruebas
 también cubren lotes vacíos e incompletos, colisiones entre lotes, exclusiones,
-carpetas anidadas, vista previa, enlaces simbólicos y confirmaciones en el hilo
-principal. Las reservas de destinos y los renombrados se mantienen secuenciales;
+carpetas anidadas, vista previa, enlaces simbólicos y omisiones por pérdida de caracteres. Las reservas de destinos y los renombrados se mantienen secuenciales;
 se paraleliza únicamente el cálculo de nombres.
 
 La normalización aislada fue entre un 11% y un 24% más lenta con hilos. Las
@@ -352,7 +342,7 @@ reutilizar los nombres calculados durante los dos recorridos existentes y,
 además, obtener archivos y directorios en un único recorrido. La CLI conserva
 su implementación actual. El experimento solo modifica árboles temporales.
 
-Se encontraron estas repeticiones:
+La siguiente tabla describe el flujo evaluado en el experimento original, anterior a la omisión automática por pérdida de caracteres.
 
 | Trabajo | Flujo actual | Recomendación |
 | :--- | :--- | :--- |
@@ -395,12 +385,12 @@ registra 3006 → 1003 llamadas de limpieza de archivos y 26 → 13 llamadas a
 Los datos y muestras están en
 [`experiments/acquisition_reuse_results.json`](experiments/acquisition_reuse_results.json).
 
-Las 29 pruebas del nuevo experimento comparan destinos, contenidos y mensajes;
+Las pruebas del experimento comparan destinos, contenidos y mensajes. También
 cubren colisiones, exclusiones, nombres inválidos, enlaces rotos, carpetas
-anidadas, vista previa y confirmaciones aceptadas/rechazadas. También simulan
+anidadas, vista previa y omisiones por pérdida de caracteres. También simulan
 orígenes eliminados, convertidos en enlaces o cambiados de tipo después de la
 obtención, destinos ocupados después del escaneo y después de planificar, y
-orígenes convertidos en enlaces durante la confirmación.
+orígenes convertidos en enlaces después de comprobar la longitud.
 
 La recomendación es transportar datos preparados desde la obtención hasta el
 plan, incluyendo ruta, tipo observado y nombre limpio, y conservar las

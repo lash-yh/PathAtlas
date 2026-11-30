@@ -47,7 +47,7 @@ def test_parenthesized_uuid_can_be_a_complete_name() -> None:
 def test_collision_uuid_is_preserved_on_subsequent_normalization(
     tmp_path: Path, convention: NamingConvention, uuid_hex: str,
 ) -> None:
-    source = tmp_path / "Mi Archivo.TXT"
+    source = tmp_path / "MiArchivo.TXT"
     source.write_text("nuevo")
     name = clean_file_name(source, convention)
     existing = tmp_path / name
@@ -74,7 +74,7 @@ def test_toml_conventions_apply_recursively_and_preserve_exclusions(
         'directories = "CamelCase"\n', encoding="utf-8",
     )
     root = tmp_path / "selected"
-    child = root / "Mi Carpeta" / "Otra Carpeta"
+    child = root / "miCarpeta" / "otraCarpeta"
     child.mkdir(parents=True)
     original = child / "MiArchivo.TXT"
     original.write_text("contenido")

@@ -44,8 +44,8 @@ def test_acquisition_reuse_matches_destinations_and_contents(
             assert snapshot(root) == before
         else:
             assert (root / "carpeta").read_text() == "archivo"
-            assert (root / f"carpeta({uuid_hex})").is_dir()
-            assert (root / "informe.txt").read_text() == "confirmacion"
+            assert (root / "01. Carpeta").is_dir()
+            assert (root / "¡¡¡¡¡¡¡¡Informe.TXT").read_text() == "confirmacion"
     assert snapshot(reference) == snapshot(candidate)
     assert previews[0] == previews[1]
 
@@ -77,13 +77,13 @@ def test_disk_changes_after_acquisition_still_require_live_validation(
     run_tree(tmp_path, mode)
     if change == "destination":
         assert target.read_text() == "ocupante"
-        assert (tmp_path / f"informe({uuid_hex})").is_dir()
+        assert source.is_dir()
     elif change == "source_link":
         assert source.is_symlink()
         assert not target.exists()
     elif change == "source_type":
         # Los prefijos numéricos solo se eliminan de directorios.
-        assert (tmp_path / "01.informe").read_text() == "ahora archivo"
+        assert source.read_text() == "ahora archivo"
         assert not target.exists()
     else:
         assert not source.exists() and not target.exists()
@@ -124,38 +124,37 @@ def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("answer", ["s", "n"])
-def test_reused_name_preserves_loss_confirmation_with_collision(
-    tmp_path: Path, mocker: MockerFixture, mode: str, answer: str, uuid_hex: str,
+def test_reused_name_skips_loss_with_collision(
+    tmp_path: Path, mocker: MockerFixture, mode: str, uuid_hex: str,
 ) -> None:
     source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
     source.write_text("original")
     target = tmp_path / "informe.txt"
     target.write_text("existente")
-    confirmation = mocker.patch("builtins.input", return_value=answer)
+    confirmation = mocker.patch("builtins.input", return_value="s")
     run_tree(tmp_path, mode)
-    confirmation.assert_called_once()
+    confirmation.assert_not_called()
     assert target.read_text() == "existente"
     collision = tmp_path / f"informe({uuid_hex}).txt"
-    assert collision.exists() == (answer == "s")
-    assert (collision if answer == "s" else source).read_text() == "original"
+    assert not collision.exists()
+    assert source.read_text() == "original"
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_source_becoming_symlink_during_confirmation_is_skipped(
+def test_source_becoming_symlink_after_loss_check_is_skipped(
     tmp_path: Path, mocker: MockerFixture, mode: str,
 ) -> None:
-    source = tmp_path / "¡¡¡¡¡¡¡¡Informe.TXT"
+    source = tmp_path / "Informe.TXT"
     source.write_text("original")
     outside = tmp_path / "externo"
     outside.write_text("protegido")
 
-    def confirm(prompt: str) -> str:
+    def swap_after_check(*args: object, **kwargs: object) -> bool:
         source.unlink()
         source.symlink_to(outside)
-        return "s"
+        return True
 
-    mocker.patch("builtins.input", side_effect=confirm)
+    mocker.patch("core.actions._confirm_name_loss", side_effect=swap_after_check)
     run_tree(tmp_path, mode)
     assert source.is_symlink()
     assert outside.read_text() == "protegido"

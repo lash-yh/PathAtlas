@@ -85,9 +85,15 @@ def build_rename_plan(
                 item, reserved_paths, file_convention=file_convention,
                 directory_convention=directory_convention,
             )
-            if new_path is not None and new_path.name != item.name:
-                reserved_paths.add(new_path)
-                plan.append((item, new_path))
+            if new_path is None or new_path.name == item.name:
+                continue
+            if not _confirm_name_loss(
+                item, new_path, file_convention=file_convention,
+                directory_convention=directory_convention,
+            ):
+                continue
+            reserved_paths.add(new_path)
+            plan.append((item, new_path))
         except ValueError as error:
             logging.error("Invalid name — skipping %s: %s", item, error)
         except PermissionError:
@@ -98,7 +104,7 @@ def build_rename_plan(
 
 
 def _confirm_name_loss(
-    item: Path, new_path: Path, is_dry_run: bool, *,
+    item: Path, new_path: Path, *,
     file_convention: NamingConvention = "kebab-case",
     directory_convention: NamingConvention = "kebab-case",
 ) -> bool:
@@ -108,26 +114,16 @@ def _confirm_name_loss(
         else clean_file_name(item, file_convention)
     )
     lost_characters = len(item.name) - len(cleaned_name)
-    if lost_characters <= 4:
+    if lost_characters <= 0:
         return True
 
     logging.warning(
-        "Pérdida de caracteres en %s: original=%r (%d caracteres), "
+        "Se omite %s por pérdida de caracteres: original=%r (%d caracteres), "
         "nuevo=%r; nombre limpio=%r (%d caracteres). "
         "Pérdida: %d caracteres (%.1f%%), antes de sufijos de colisión.",
         item, item.name, len(item.name), new_path.name, cleaned_name,
         len(cleaned_name), lost_characters, lost_characters / len(item.name) * 100,
     )
-    if is_dry_run:
-        return True
-    try:
-        answer = input("¿Confirmar este renombrado? [s/N]: ").strip().casefold()
-    except (EOFError, OSError):
-        logging.warning("Sin respuesta disponible — se omite %s", item)
-        return False
-    if answer in {"s", "si", "sí", "y", "yes"}:
-        return True
-    logging.info("Renombrado rechazado — se omite %s", item)
     return False
 
 
@@ -142,11 +138,6 @@ def rename_files_and_directories(
     )
     for item, new_path in plan:
         try:
-            if not _confirm_name_loss(
-                item, new_path, is_dry_run, file_convention=file_convention,
-                directory_convention=directory_convention,
-            ):
-                continue
             if is_dry_run:
                 logging.info(
                     "[DRY RUN] Would rename: %s -> %s", item, new_path,

@@ -159,7 +159,7 @@ def test_resolve_name_path_same_file_skips_collision(
 def test_rename_files_then_deepest_directories(tmp_path: Path) -> None:
     from core.traversal import get_name_directories, get_name_files
 
-    child = tmp_path / "01. Mi Carpeta" / "02. Sub Carpeta"
+    child = tmp_path / "Mi Carpeta" / "Sub Carpeta"
     child.mkdir(parents=True)
     (child / "Mi Archivo.TXT").write_text("contenido")
     files = organize_for_depth_and_alphabetical(
@@ -206,6 +206,16 @@ def test_plan_keeps_windows_case_only_change(mocker: MockerFixture) -> None:
     assert [(old.name, new.name) for old, new in build_rename_plan([source])] == [
         ("Foto.TXT", "foto.txt"),
     ]
+
+
+def test_skipped_name_does_not_reserve_destination(tmp_path: Path) -> None:
+    lossy = tmp_path / "Foto!.TXT"
+    safe = tmp_path / "Foto.TXT"
+    lossy.touch()
+    safe.write_text("contenido")
+    rename_files_and_directories([lossy, safe], False)
+    assert lossy.exists()
+    assert (tmp_path / "foto.txt").read_text() == "contenido"
 
 
 def test_unsupported_exclusive_rename_keeps_source(

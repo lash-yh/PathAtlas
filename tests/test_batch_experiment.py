@@ -1,4 +1,3 @@
-import threading
 from pathlib import Path
 
 import pytest
@@ -38,9 +37,8 @@ def test_batch_pipeline_matches_current_with_nested_collisions_and_ignores(
         assert (candidate / "Ignorada" / "No Cambiar.TXT").read_text() == "ignorado"
 
 
-@pytest.mark.parametrize("answer", ["s", "n"])
-def test_batch_confirmation_stays_on_main_thread_and_preserves_content(
-    tmp_path: Path, mocker: MockerFixture, answer: str,
+def test_batch_skips_loss_and_preserves_content(
+    tmp_path: Path, mocker: MockerFixture,
 ) -> None:
     root = tmp_path / "root"
     root.mkdir()
@@ -49,16 +47,12 @@ def test_batch_confirmation_stays_on_main_thread_and_preserves_content(
     link = root / "Enlace.TXT"
     link.symlink_to(source)
 
-    def confirm(prompt: str) -> str:
-        assert threading.current_thread() is threading.main_thread()
-        return answer
-
-    confirmation = mocker.patch("builtins.input", side_effect=confirm)
+    confirmation = mocker.patch("builtins.input")
     run_tree(root, 4)
 
-    confirmation.assert_called_once()
+    confirmation.assert_not_called()
     assert link.is_symlink()
     assert link.readlink() == source
     target = root / "informe.txt"
-    assert (target if answer == "s" else source).read_text() == "contenido"
-    assert target.exists() == (answer == "s")
+    assert source.read_text() == "contenido"
+    assert not target.exists()

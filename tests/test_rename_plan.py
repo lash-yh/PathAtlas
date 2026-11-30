@@ -48,7 +48,7 @@ def test_preview_and_execution_have_identical_collision_destinations(
     # Cada planificación recibe la misma secuencia para comparar las tres etapas.
     values = [UUID(int=index) for index in range(1, 5)]
     generate = mocker.patch("core.actions.uuid.uuid4", side_effect=values)
-    sources = [tmp_path / name for name in ("Á.TXT", "A.TXT", "A!.TXT", "A?.TXT", "á.TXT")]
+    sources = [tmp_path / name for name in ("Á.TXT", "A.TXT", "Â.TXT", "Ã.TXT", "á.TXT")]
     for index, source in enumerate(sources):
         source.write_text(str(index))
     plan = build_rename_plan(sources)
@@ -128,7 +128,7 @@ def test_files_and_directories_share_destination_reservations(
 ) -> None:
     file = tmp_path / "Carpeta"
     file.write_text("content")
-    directory = tmp_path / "01. Carpeta"
+    directory = tmp_path / "Cárpeta"
     directory.mkdir()
     plan = build_rename_plan([file, directory])
     assert plan == [(file, tmp_path / "carpeta"), (directory, tmp_path / f"carpeta({uuid_hex})")]
@@ -180,11 +180,18 @@ def test_reported_names_have_normalized_destinations_with_collisions(
     candidates = list(get_name_files(tmp_path))
 
     assert candidates == [source]
-    assert build_rename_plan(candidates) == [(source, expected)]
+    loses_characters = len(normalized) < len(name)
+    assert build_rename_plan(candidates) == ([] if loses_characters else [(source, expected)])
+    caplog.clear()
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(candidates, dry_run)
 
     assert existing.read_text() == "existente"
+    if loses_characters:
+        assert source.read_text() == "original" and not expected.exists()
+        assert "Se omite" in caplog.text
+        assert not any(hasattr(record, "rename_target") for record in caplog.records)
+        return
     assert [
         record.rename_target for record in caplog.records
         if hasattr(record, "rename_target")
