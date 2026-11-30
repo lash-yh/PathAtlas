@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -8,7 +9,87 @@ from core.traversal import (
     build_directory_tree,
     get_name_directories,
     get_name_files,
+    scan_entries,
 )
+
+
+def test_scan_entries_counts_clean_names_and_preserves_exclusions(tmp_path: Path) -> None:
+    clean_directory = tmp_path / "carpeta-limpia"
+    clean_directory.mkdir()
+    dirty_directory = clean_directory / "Mi Carpeta"
+    dirty_directory.mkdir()
+    clean_file = dirty_directory / "limpio.txt"
+    clean_file.touch()
+    dirty_file = tmp_path / "Mi Archivo.TXT"
+    dirty_file.touch()
+    invalid_file = tmp_path / "---"
+    invalid_file.touch()
+    # La lista de exclusiones solo se aplica a directorios.
+    named_like_ignore = tmp_path / "archivo.txt"
+    named_like_ignore.touch()
+    (tmp_path / ".Oculto.TXT").touch()
+    for name in (".Carpeta Oculta", "Ignorada"):
+        excluded = tmp_path / name
+        excluded.mkdir()
+        (excluded / "Archivo Excluido.TXT").touch()
+    (tmp_path / "Enlace Archivo.TXT").symlink_to(clean_file)
+    (tmp_path / "Enlace Carpeta").symlink_to(clean_directory, target_is_directory=True)
+    (tmp_path / "Enlace Roto").symlink_to(tmp_path / "missing")
+    (dirty_directory / "Ciclo").symlink_to(tmp_path, target_is_directory=True)
+
+    result = scan_entries(tmp_path, {"Ignorada", "archivo.txt"})
+
+    assert result.total_files == 4
+    assert result.total_directories == 2
+    assert set(result.pending_files) == {dirty_file, invalid_file}
+    assert result.pending_directories == [dirty_directory]
+
+
+def test_scan_entries_respects_independent_conventions(tmp_path: Path) -> None:
+    directory = tmp_path / "MiCarpeta"
+    directory.mkdir()
+    clean_file = directory / "mi_archivo.txt"
+    clean_file.touch()
+    dirty_file = directory / "OtroArchivo.TXT"
+    dirty_file.touch()
+    dirty_directory = tmp_path / "Otra Carpeta"
+    dirty_directory.mkdir()
+
+    result = scan_entries(
+        tmp_path, file_convention="snake_case", directory_convention="CamelCase",
+    )
+
+    assert result.total_files == 2
+    assert result.total_directories == 2
+    assert result.pending_files == [dirty_file]
+    assert result.pending_directories == [dirty_directory]
+
+
+def test_scan_entries_continues_after_inaccessible_subdirectory(
+    tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
+) -> None:
+    blocked = tmp_path / "Sin Acceso"
+    blocked.mkdir()
+    visible = tmp_path / "Archivo Visible.TXT"
+    visible.touch()
+    original_iterdir = Path.iterdir
+
+    def guarded_iterdir(directory: Path) -> Iterator[Path]:
+        if directory == blocked:
+            raise PermissionError("Access denied")
+        if directory == tmp_path:
+            return iter([blocked, visible])
+        return original_iterdir(directory)
+
+    mocker.patch.object(Path, "iterdir", side_effect=guarded_iterdir, autospec=True)
+
+    result = scan_entries(tmp_path)
+
+    assert result.total_files == 1
+    assert result.total_directories == 1
+    assert result.pending_files == [visible]
+    assert result.pending_directories == [blocked]
+    assert f"Permission denied — cannot read directory contents: {blocked}" in caplog.text
 
 
 @pytest.mark.parametrize("relative_parent", [".", "contenedor"])

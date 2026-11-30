@@ -3,11 +3,55 @@
 import logging
 
 from collections.abc import Collection, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 
 type DirectoryTree = dict[str, DirectoryTree | None]
+
+
+@dataclass
+class ScanResult:
+    total_files: int = 0
+    total_directories: int = 0
+    pending_files: list[Path] = field(default_factory=list)
+    pending_directories: list[Path] = field(default_factory=list)
+
+
+def scan_entries(
+    source_path: Path, ignore_list: Collection[str] = (), *,
+    file_convention: NamingConvention = "kebab-case",
+    directory_convention: NamingConvention = "kebab-case",
+) -> ScanResult:
+    """Cuenta entradas y recoge solo las rutas pendientes en un único recorrido."""
+    result = ScanResult()
+    ignored = frozenset(ignore_list)
+    def _visit(
+            directory: Path
+    ) -> None:
+        try:
+            for item in directory.iterdir():
+                if item.name.startswith(".") or item.is_symlink():
+                    continue
+                if item.is_dir():
+                    if item.name in ignored:
+                        continue
+                    result.total_directories += 1
+                    if clean_directory_name(item, directory_convention) != item.name:
+                        result.pending_directories.append(item)
+                    _visit(item)
+                elif item.is_file():
+                    result.total_files += 1
+                    if clean_file_name(item, file_convention) != item.name:
+                        result.pending_files.append(item)
+        except PermissionError:
+            logging.error(
+                "Permission denied — cannot read directory contents: %s", directory,
+            )
+
+    _visit(source_path)
+    return result
 
 
 def get_name_files(
