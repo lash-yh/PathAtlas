@@ -147,9 +147,9 @@ def test_rename_collision_preserves_existing_file(tmp_path: Path, uuid_hex: str)
 def test_resolve_name_path_same_file_skips_collision(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    original = tmp_path / "Mi Archivo.TXT"
+    original = tmp_path / "Foto.TXT"
     original.write_text("contenido")
-    target = tmp_path / "mi-archivo.txt"
+    target = tmp_path / "foto.txt"
     mocker.patch.object(Path, "exists", return_value=True)
     mocker.patch.object(Path, "samefile", return_value=True)
 
@@ -174,3 +174,48 @@ def test_rename_files_then_deepest_directories(tmp_path: Path) -> None:
 
     result = tmp_path / "mi-carpeta" / "sub-carpeta" / "mi-archivo.txt"
     assert result.read_text() == "contenido"
+
+
+def test_distinct_hard_link_uses_collision_suffix(tmp_path: Path, uuid_hex: str) -> None:
+    source = tmp_path / "Mi Archivo.TXT"
+    target = tmp_path / "mi-archivo.txt"
+    source.write_text("contenido")
+    target.hardlink_to(source)
+    rename_files_and_directories([source], False)
+    assert not source.exists()
+    assert target.samefile(tmp_path / f"mi-archivo({uuid_hex}).txt")
+
+
+def test_case_only_hard_link_is_a_collision(tmp_path: Path, uuid_hex: str) -> None:
+    source, target = tmp_path / "Foto.TXT", tmp_path / "foto.txt"
+    source.touch()
+    if target.exists():
+        pytest.skip("Requiere un directorio sensible a mayúsculas")
+    target.hardlink_to(source)
+    assert resolve_name_path(source) == tmp_path / f"foto({uuid_hex}).txt"
+
+
+def test_plan_keeps_windows_case_only_change(mocker: MockerFixture) -> None:
+    from pathlib import PureWindowsPath
+    from core.actions import build_rename_plan
+
+    source = PureWindowsPath("Foto.TXT")
+    target = PureWindowsPath("foto.txt")
+    mocker.patch("core.actions.resolve_name_path", return_value=target)
+    mocker.patch("core.actions._confirm_name_loss", return_value=True)
+    assert [(old.name, new.name) for old, new in build_rename_plan([source])] == [
+        ("Foto.TXT", "foto.txt"),
+    ]
+
+
+def test_unsupported_exclusive_rename_keeps_source(
+    tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = tmp_path / "Mi Archivo.TXT"
+    source.touch()
+    mocker.patch("core.atomic_rename.sys.platform", "unsupported")
+    mocker.patch("core.atomic_rename._libc")
+    rename_files_and_directories([source], False)
+    assert source.exists()
+    assert not (tmp_path / "mi-archivo.txt").exists()
+    assert "Renombrado exclusivo no disponible" in caplog.text

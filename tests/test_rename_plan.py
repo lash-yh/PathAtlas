@@ -9,6 +9,7 @@ from core.actions import (
     build_rename_plan, organize_for_depth_and_alphabetical,
     rename_files_and_directories,
 )
+from core.atomic_rename import rename_without_overwrite
 from core.traversal import get_name_directories, get_name_files
 from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name, clean_name
 
@@ -83,11 +84,10 @@ def test_invalid_names_are_logged_before_any_rename_and_batch_continues(
     for source in (good, empty_file, empty_stem):
         source.write_text("content")
     empty_directory.mkdir()
-    original_rename = Path.rename
-    def checked_rename(source: Path, target: Path) -> Path:
+    def checked_rename(source: Path, target: Path) -> None:
         assert len([record for record in caplog.records if record.levelno == logging.ERROR]) == 3
-        return original_rename(source, target)
-    mocker.patch.object(Path, "rename", autospec=True, side_effect=checked_rename)
+        rename_without_overwrite(source, target)
+    mocker.patch("core.actions.rename_without_overwrite", side_effect=checked_rename)
     with caplog.at_level(logging.INFO):
         rename_files_and_directories([good, empty_file, empty_stem, empty_directory], dry_run)
     assert len([record for record in caplog.records if record.levelno == logging.ERROR]) == 3
@@ -196,3 +196,21 @@ def test_reported_names_have_normalized_destinations_with_collisions(
         assert expected.read_text() == "original"
         assert not source.exists()
         assert list(get_name_files(tmp_path)) == []
+
+
+def test_destination_created_at_rename_is_preserved(
+    tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = tmp_path / "Mi Archivo.TXT"
+    source.write_text("original")
+    target = tmp_path / "mi-archivo.txt"
+
+    def occupy_then_rename(old: Path, new: Path) -> None:
+        new.write_text("ocupado")
+        rename_without_overwrite(old, new)
+
+    mocker.patch("core.actions.rename_without_overwrite", side_effect=occupy_then_rename)
+    rename_files_and_directories([source], False)
+    assert source.read_text() == "original"
+    assert target.read_text() == "ocupado"
+    assert "Destination is occupied" in caplog.text

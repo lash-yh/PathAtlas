@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Iterable
 from pathlib import Path
 
+from core.atomic_rename import rename_without_overwrite
 from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
 
 
@@ -41,23 +42,26 @@ def resolve_name_path(
 
     is_directory = base_path.is_dir()
     if is_directory:
-        new_name: str = clean_directory_name(base_path, directory_convention)
+        new_name = clean_directory_name(base_path, directory_convention)
     elif base_path.is_file():
-        new_name: str = clean_file_name(base_path, file_convention)
+        new_name = clean_file_name(base_path, file_convention)
 
     if not new_name or new_name in {".", ".."}:
         raise ValueError(f"new name is empty: {base_path}")
 
     final_name: Path = base_path.parent / new_name
 
-    if  final_name.name == base_path.name:
+    if final_name.name == base_path.name:
         return final_name
 
     if (
-        final_name not in (reserved_paths or set())
+        final_name.name.casefold() == base_path.name.casefold()
+        and (reserved_paths is None or final_name not in reserved_paths)
         and not final_name.is_symlink()
         and final_name.exists()
         and final_name.samefile(base_path)
+        # Un enlace duro tiene su propia entrada con el nombre de destino.
+        and all(entry.name != new_name for entry in base_path.parent.iterdir())
     ):
         return final_name
 
@@ -81,7 +85,7 @@ def build_rename_plan(
                 item, reserved_paths, file_convention=file_convention,
                 directory_convention=directory_convention,
             )
-            if new_path and new_path != item:
+            if new_path is not None and new_path.name != item.name:
                 reserved_paths.add(new_path)
                 plan.append((item, new_path))
         except ValueError as error:
@@ -149,20 +153,16 @@ def rename_files_and_directories(
                     extra={"rename_source": item, "rename_target": new_path},
                 )
                 continue
-            # Un destino puede aparecer después de validar el plan.
-            # No recalcularlo: la ejecución debe respetar la vista previa.
-            if new_path.is_symlink() or new_path.exists():
-                if new_path.is_symlink() or not new_path.samefile(item):
-                    logging.error("Destination is occupied — skipping %s -> %s", item, new_path)
-                    continue
             if item.is_symlink():
                 logging.error("Source is now a symbolic link — skipping %s", item)
                 continue
-            item.rename(new_path)
+            rename_without_overwrite(item, new_path)
             logging.info(
                 "[RENAME] %s -> %s", item, new_path,
                 extra={"rename_source": item, "rename_target": new_path},
             )
+        except FileExistsError:
+            logging.error("Destination is occupied — skipping %s -> %s", item, new_path)
         except PermissionError:
             logging.error("Permission denied — could not rename: %s -> %s", item, new_path)
         except OSError as error:
