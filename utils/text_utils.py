@@ -26,7 +26,7 @@ def clean_name(name: str, convention: NamingConvention = "kebab-case") -> str:
 
     Conserva símbolos como +, #, % y paréntesis. Los caracteres
     reservados <>:"/\\| y los de control se sustituyen por espacios.
-    Las comillas, puntos, comas, el punto medio · y los signos *?!¡¿
+    Las comillas, puntos, comas, el punto medio ·, la viñeta • y los signos *?!¡¿
     se convierten en separadores, igual que los espacios.
     """
     if convention not in NAMING_CONVENTIONS:
@@ -50,7 +50,7 @@ def clean_name(name: str, convention: NamingConvention = "kebab-case") -> str:
     )
     if convention in {"camelCase", "CamelCase", "PascalCase"}:
         cleaned = re.sub(r"(?<=[^a-zA-Z0-9])(?=[A-Z])", " ", cleaned)
-    words = re.sub(r"[\s_·'\".,*?!¡¿-]+", ' ', cleaned).lower().split()
+    words = re.sub(r"[\s_·•'\".,*?!¡¿-]+", ' ', cleaned).lower().split()
     if not words:
         return ""
     if convention == "kebab-case":
@@ -80,5 +80,5 @@ def clean_directory_name(
     path_dir: Path, convention: NamingConvention = "kebab-case",
 ) -> str:
     """Limpia el nombre eliminando los prefijos numéricos iniciales."""
-    title = re.sub(r'^(?:\d+[\s_\.·-]+)+', '', path_dir.name).strip()
+    title = re.sub(r'^(?:\d+[\s_\.·•-]+)+', '', path_dir.name).strip()
     return clean_name(title, convention)

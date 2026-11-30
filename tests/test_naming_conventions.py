@@ -12,6 +12,7 @@ from utils.text_utils import (
 )
 
 
+@pytest.mark.parametrize("separator", ["_", "•"])
 @pytest.mark.parametrize("convention, expected", [
     ("kebab-case", "http-server-arbol-2"),
     ("snake_case", "http_server_arbol_2"),
@@ -21,11 +22,12 @@ from utils.text_utils import (
     ("SCREAMING_SNAKE_CASE", "HTTP_SERVER_ARBOL_2"),
 ])
 def test_conventions_handle_case_boundaries_accents_and_acronyms(
-    convention: NamingConvention, expected: str,
+    convention: NamingConvention, expected: str, separator: str,
 ) -> None:
-    assert clean_name("HTTPServer_Árbol 2", convention) == expected
-    assert clean_file_name(Path("HTTPServer_Árbol 2.PDF"), convention) == f"{expected}.pdf"
-    assert clean_directory_name(Path("01. HTTPServer_Árbol 2"), convention) == expected
+    name = f"HTTPServer{separator}Árbol 2"
+    assert clean_name(name, convention) == expected
+    assert clean_file_name(Path(f"{name}.PDF"), convention) == f"{expected}.pdf"
+    assert clean_directory_name(Path(f"01{separator}{name}"), convention) == expected
     assert clean_name(expected, convention) == expected
 
 

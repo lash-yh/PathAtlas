@@ -32,7 +32,7 @@ def test_clean_name_normalizes_names(name: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize("separator", [
-    " ", "\t", "\n", "\u00a0", "_", "·", "-", '"', "'", ".", ",",
+    " ", "\t", "\n", "\u00a0", "_", "·", "•", "-", '"', "'", ".", ",",
     "*", "?", "!", "¡", "¿",
 ])
 def test_clean_name_treats_punctuation_and_whitespace_as_separators(
@@ -49,7 +49,7 @@ def test_clean_name_replaces_reserved_and_control_characters(character: str) -> 
 
 
 @pytest.mark.parametrize("name", [
-    "", " ", ".", "..", "...", "---", "\"'", "*?!¡¿", "_,·", "\x00\n",
+    "", " ", ".", "..", "...", "---", "\"'", "*?!¡¿", "_,·", "•", "\x00\n",
 ])
 def test_clean_name_returns_empty_for_names_without_valid_characters(name: str) -> None:
     assert clean_name(name) == ""
@@ -71,6 +71,7 @@ def test_clean_name_returns_empty_for_names_without_valid_characters(name: str) 
     ("Reporte.?!*", "reporte"),
     ("Reporte.", "reporte"),
     ("a(1).txt", "a(1).txt"),
+    ("•Mi••Informe•.PDF", "mi-informe.pdf"),
 ])
 def test_clean_file_name_normalizes_stem_and_preserves_extension_separator(
     name: str, expected: str,
@@ -79,7 +80,7 @@ def test_clean_file_name_normalizes_stem_and_preserves_extension_separator(
     assert clean_file_name(Path(expected)) == expected
 
 
-@pytest.mark.parametrize("name", ["---.TXT", "!!!.PDF", "'\".PDF", "...", "*?!¡¿"])
+@pytest.mark.parametrize("name", ["---.TXT", "!!!.PDF", "'\".PDF", "...", "*?!¡¿", "•••.PDF"])
 def test_clean_file_name_rejects_empty_stem_even_with_extension(name: str) -> None:
     assert clean_file_name(Path(name)) == ""
 
@@ -91,6 +92,7 @@ def test_clean_file_name_rejects_empty_stem_even_with_extension(name: str) -> No
     ("01· Aportación", "aportacion"),
     ("01. 02· Aportacio\u0301n", "aportacion"),
     ("01·02· Aportación", "aportacion"),
+    ("01•02• Aportación", "aportacion"),
     ("Carpeta 01", "carpeta-01"),
     ("2024Fotos", "2024fotos"),
     ("01. ¿Mi*Carpeta?! ¡Final!", "mi-carpeta-final"),
@@ -105,6 +107,6 @@ def test_clean_directory_name_removes_only_leading_numeric_prefixes(
     assert clean_directory_name(Path(expected)) == expected
 
 
-@pytest.mark.parametrize("name", ["01.", "01. 02.", "---", "¡¿?!"])
+@pytest.mark.parametrize("name", ["01.", "01. 02.", "---", "¡¿?!", "01•"])
 def test_clean_directory_name_returns_empty_without_valid_title(name: str) -> None:
     assert clean_directory_name(Path(name)) == ""
