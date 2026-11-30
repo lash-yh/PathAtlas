@@ -90,6 +90,7 @@ def test_toml_conventions_apply_recursively_and_preserve_exclusions(
         main()
 
     mount.assert_not_called()
+    assert walked.call_count == 6  # Tres directorios, un recorrido antes y otro después.
     assert all(call.args[0] != ignored for call in walked.call_args_list)
     assert protected.read_text() == "protegido"
     result = root / "MiCarpeta" / "OtraCarpeta" / "mi_archivo.txt"

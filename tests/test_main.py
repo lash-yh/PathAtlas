@@ -8,6 +8,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from main import main
+from core.traversal import ScanResult
 
 
 @pytest.mark.parametrize("run", [False, True])
@@ -141,12 +142,12 @@ def test_default_command_still_uses_configured_mount(
 def test_path_command_expands_home(mocker: MockerFixture) -> None:
     mocker.patch('sys.argv', ['main.py', 'path', '~'])
     mocker.patch('main.load_config', return_value={'ignore': [], 'mount_point_label': None, 'naming': {'files': 'kebab-case', 'directories': 'kebab-case'}})
-    files = mocker.patch('main.get_name_files', return_value=[])
-    mocker.patch('main.get_name_directories', return_value=[])
+    scan = mocker.patch('main.scan_entries', return_value=ScanResult())
 
     main()
 
-    assert files.call_args.args[0] == Path('~').expanduser().resolve()
+    assert scan.call_count == 2
+    assert scan.call_args.args[0] == Path('~').expanduser().resolve()
 
 
 @pytest.mark.parametrize("path_mode", [False, True])
@@ -190,14 +191,12 @@ def test_main_stops_before_scanning_when_config_cannot_be_loaded(
     if payload is not None:
         (tmp_path / "config.toml").write_text(payload)
     mocker.patch("sys.argv", ["main.py", "path", str(tmp_path), "--run"])
-    files = mocker.patch("main.get_name_files")
-    directories = mocker.patch("main.get_name_directories")
+    scan = mocker.patch("main.scan_entries")
     rename = mocker.patch("main.rename_files_and_directories")
     with pytest.raises(SystemExit) as error:
         main()
     assert error.value.code == 2
-    files.assert_not_called()
-    directories.assert_not_called()
+    scan.assert_not_called()
     rename.assert_not_called()
     assert "Cannot load config" in caplog.text
 

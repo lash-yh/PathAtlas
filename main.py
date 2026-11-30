@@ -1,14 +1,13 @@
 from pathlib import Path
 import argparse
 import logging
-from collections.abc import Collection
 from core.actions import (
     organize_for_depth_and_alphabetical,
     rename_files_and_directories,
 )
 from core.config_loader import load_config
 from core.mounts import find_ssd_mount_point
-from core.traversal import get_name_directories, get_name_files
+from core.traversal import scan_entries
 
 
 class _RenameLogFormatter(logging.Formatter):
@@ -63,14 +62,6 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _count_entries(source_path: Path, ignore_list: Collection[str]) -> tuple[int, int]:
-    files = sum(1 for _ in get_name_files(source_path, ignore_list, only_pending=False))
-    directories = sum(
-        1 for _ in get_name_directories(source_path, ignore_list, only_pending=False)
-    )
-    return files, directories
-
-
 def main() -> None:
     _configure_logging()
 
@@ -101,17 +92,19 @@ def main() -> None:
             logging.error("Drive with label '%s' not found in disk partitions", mount_label)
             return
 
-    before_files, before_directories = _count_entries(source_path, ignore_list)
+    before = scan_entries(
+        source_path, ignore_list, file_convention=file_convention,
+        directory_convention=directory_convention,
+    )
+    before_files, before_directories = before.total_files, before.total_directories
     logging.info(
         "Antes de la normalización: %d archivos y %d directorios",
         before_files, before_directories, extra={"scan_summary": True},
     )
 
-    files = organize_for_depth_and_alphabetical(
-        get_name_files(source_path, ignore_list, convention=file_convention))
+    files = organize_for_depth_and_alphabetical(before.pending_files)
 
-    directories = organize_for_depth_and_alphabetical(
-        get_name_directories(source_path, ignore_list, convention=directory_convention))
+    directories = organize_for_depth_and_alphabetical(before.pending_directories)
 
     logging.info(
         "Recorrido inicial: %d archivos y %d directorios pendientes de renombrar",
@@ -123,7 +116,11 @@ def main() -> None:
         directory_convention=directory_convention,
     )
 
-    after_files, after_directories = _count_entries(source_path, ignore_list)
+    after = scan_entries(
+        source_path, ignore_list, file_convention=file_convention,
+        directory_convention=directory_convention,
+    )
+    after_files, after_directories = after.total_files, after.total_directories
     logging.info(
         "Después de la normalización: %d archivos y %d directorios",
         after_files, after_directories, extra={"scan_summary": True},
@@ -141,15 +138,10 @@ def main() -> None:
             extra={"scan_summary": True},
         )
 
-    remaining_files = sum(
-        1 for _ in get_name_files(source_path, ignore_list, convention=file_convention)
-    )
-    remaining_directories = sum(
-        1 for _ in get_name_directories(source_path, ignore_list, convention=directory_convention)
-    )
     logging.info(
         "Recorrido final: %d archivos y %d directorios pendientes de renombrar",
-        remaining_files, remaining_directories, extra={"scan_summary": True},
+        len(after.pending_files), len(after.pending_directories),
+        extra={"scan_summary": True},
     )
 
 if __name__ == "__main__":
