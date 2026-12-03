@@ -1,12 +1,12 @@
 # PathAtlas
 
-PathAtlas es una herramienta de línea de comandos para recorrer directorios y
+PathAtlas es una herramienta para Linux de línea de comandos para recorrer directorios y
 normalizar los nombres de archivos y carpetas. Permite trabajar sobre una ruta
-específica o localizar una unidad por su punto de montaje. Por defecto muestra
+específica indicada mediante el subcomando obligatorio `path`. Por defecto muestra
 una vista previa; los renombrados solo se aplican al añadir `--run`.
 
 El proyecto también incluye funciones de Python para guardar árboles de
-directorios en JSON y consultar estadísticas de archivos. Estas funciones se
+directorios en JSON. Estas funciones se
 invocan desde código; la CLI se encarga del renombrado.
 
 ## Características Principales
@@ -23,7 +23,6 @@ invocan desde código; la CLI se encarga del renombrado.
 *   **Funciones disponibles desde Python:**
     *   Construye árboles con diccionarios para directorios y `null` para archivos al serializarlos a JSON.
     *   Guarda las estructuras en un archivo JSON separado de la configuración.
-    *   Consulta tamaño total, cantidad de archivos y fecha de la última modificación de los archivos de un directorio.
 
 ### Configuración Avanzada
 
@@ -32,9 +31,6 @@ el subcomando `path`. Ejecuta los comandos desde la raíz del repositorio.
 Ejemplo de configuración:
 
 ```toml
-# Se pasa a find_ssd_mount_point; puede omitirse al usar path.
-mount_point_label = "SSD"
-
 # Estas carpetas conservan su nombre y no se recorre su contenido.
 ignore = [".git", "__pycache__", "node_modules", "build", "dist"]
 
@@ -43,7 +39,6 @@ files = "kebab-case"
 directories = "kebab-case"
 ```
 
-*   `mount_point_label`: Sufijo del punto de montaje que se buscará cuando no se indique una ruta. El subcomando `path` no requiere esta etiqueta.
 *   `ignore`: Lista de nombres exactos de carpetas que se omiten junto con todo su contenido. La comparación distingue mayúsculas y minúsculas; no admite patrones ni rutas completas.
 *   `naming.files` y `naming.directories`: Convención aplicada a cada tipo de entrada. Ambas usan `kebab-case` si se omiten.
 
@@ -58,32 +53,15 @@ directories = "kebab-case"
 TOML admite comentarios con `#`. Las claves adicionales se ignoran. Para migrar
 una configuración anterior, traslada `mount_point_label` e `ignore` de
 `config.json` a `config.toml` con la sintaxis anterior; la CLI ya no lee JSON
-como configuración. Si no necesitas detectar una unidad, omite la etiqueta:
-TOML no admite `null`.
+como configuración. La etiqueta heredada no se utiliza; basta con conservar `ignore` y `naming`.
 
 Las entradas ocultas, cuyo nombre empieza por `.`, se omiten automáticamente.
 Añade `venv` u otras carpetas visibles a `ignore` si deben quedar excluidas.
 
-### Detección de Dispositivos y Puntos de Montaje (psutil)
-
-`find_ssd_mount_point` (`core/mounts.py`) consulta `psutil.disk_partitions()` y
-devuelve el primer punto de montaje cuya ruta, sin la barra final, termine en
-`mount_point_label`. Por ejemplo, `SSD` coincide con `/media/usuario/SSD`.
-
-La función devuelve un `Path` o `None`. El nombre de la función es histórico:
-no comprueba si el dispositivo es un SSD ni consulta la etiqueta del sistema
-de archivos. Si no encuentra una coincidencia, la CLI registra un error y
-termina sin escanear.
-
-| Parámetro | Tipo | Descripción |
-| :--- | :--- | :--- |
-| `label_ssd` | `str` | Sufijo del punto de montaje que se busca. |
-| **Retorno** | `Path` / `None` | Un objeto `Path` del punto de montaje si se encuentra, o `None`. |
-
 ## Arquitectura y Entorno
 
-*   **Python >= 3.13** y **`uv`** para gestionar el entorno y las dependencias.
-*   **Dependencias declaradas en `pyproject.toml`:** `magic-python>=0.4.0`, `psutil>=7.2.2`, `pytest>=9.0.3` y `tomlkit>=0.15.3`. La enumeración de particiones usa `psutil`; la configuración se lee con `tomlkit`.
+*   **Linux**, **Python >= 3.13** y **`uv`** para gestionar el entorno y las dependencias.
+*   **Dependencias de ejecución:** `tomlkit>=0.15.3`, para leer configuración TOML.
 *   **Desarrollo y pruebas:** el grupo `dev` incluye `pytest` y `pytest-mock`.
 *   **Biblioteca estándar:** `pathlib`, `json`, `unicodedata` y `logging`, entre otros módulos. Las dependencias se fijan en `uv.lock`.
 
@@ -109,16 +87,6 @@ termina sin escanear.
     ```bash
     uv run main.py path "/ruta/Mis Archivos" --run
     ```
-
-Para usar la detección del punto de montaje configurado:
-
-```bash
-# Vista previa de la unidad
-uv run main.py
-
-# Aplicar cambios en la unidad configurada
-uv run main.py --run
-```
 
 Comprueba la ruta seleccionada y las exclusiones antes de aplicar cambios.
 La ejecución vuelve a escanear y calcular los destinos; la vista previa no
@@ -150,18 +118,15 @@ uv run main.py path --help
 | :--- | :--- |
 | `main.py` | Argumentos de la CLI, logging y coordinación del renombrado. |
 | `core/config_loader.py` | Carga única y validación de la configuración TOML. |
-| `core/mounts.py` | Detección del punto de montaje configurado. |
 | `core/traversal.py` | Recorrido recursivo, exclusiones, selección de nombres y construcción del árbol. |
 | `core/actions.py` | Orden de renombrado, resolución de colisiones y ejecución o vista previa. |
 | `core/scanner.py` | Coordinación del escaneo de estructuras. |
 | `core/structure_storage.py` | Lectura y guardado de estructuras en JSON. |
 | `utils/text_utils.py` | Normalización de nombres. |
-| `utils/file_metadata.py` | Consulta de tamaño, cantidad de archivos y última modificación. |
-| `utils/formatting.py` | Formato de tamaños y fechas. |
 
 Las pruebas se agrupan por módulo en `tests/`. El renombrado procesa primero los
 archivos y después las carpetas, de mayor a menor profundidad. La vista previa
-es el modo predeterminado; `uv run main.py --run` aplica los cambios.
+es el modo predeterminado; `uv run main.py path "/ruta" --run` aplica los cambios.
 
 Ejecuta toda la suite con `uv run pytest`.
 
@@ -195,8 +160,7 @@ uv run main.py path "/ruta/Mis Archivos" --run
 ```
 
 Se procesan los archivos y subdirectorios dentro de la ruta indicada; el
-directorio raíz conserva su nombre. Sin subcomando, `uv run main.py` sigue
-buscando el punto de montaje configurado.
+directorio raíz conserva su nombre. El subcomando `path` es obligatorio; no se detectan unidades automáticamente.
 
 ### Normalización y validación de renombrados
 
@@ -248,9 +212,7 @@ Cada nueva ejecución vuelve a cargar el archivo, sin estado global compartido.
 El archivo se lee con `tomlkit`. `ignore` debe ser
 una lista de strings y `mount_point_label`, si se proporciona, un string no
 vacío. `[naming]` debe ser una tabla y sus convenciones deben pertenecer a las
-opciones documentadas. Si falta `ignore`, se usa una lista vacía. La etiqueta
-solo es obligatoria
-para detectar una unidad; el subcomando `path` no la necesita. Si el archivo
+opciones documentadas. Si falta `ignore`, se usa una lista vacía. La clave heredada `mount_point_label` se acepta por compatibilidad, pero no se utiliza. Si el archivo
 falta, no puede leerse o es inválido, la CLI registra el error y termina
 con código 2 antes de escanear o renombrar.
 
@@ -280,142 +242,42 @@ de primer nivel con la estructura nueva. Una raíz con la misma clave se
 reemplaza; las otras se conservan. Si el JSON existente está mal formado,
 el guardado termina sin sobrescribirlo. Sin `structure_path`, el escáner
 recorre el árbol pero no escribe una instantánea. Las escrituras de PathAtlas
-se coordinan para conservar las raíces de actualizaciones concurrentes. En
-Windows se conserva un archivo de bloqueo junto al JSON, por ejemplo
-`.structure.json.lock`.
+se coordinan mediante `fcntl.flock` sobre el directorio para conservar las raíces de actualizaciones concurrentes.
 
-Las estadísticas se consultan por separado con
-`utils.file_metadata.get_directory_stats(Path("/ruta"))`, que devuelve
-`total_size`, `file_count` y `last_modified`. Esa función no recibe la lista
-de exclusiones y no forma parte de la salida de la CLI.
+## Recorrido y seguridad en Linux
 
-## Experimentos de rendimiento
+La CLI recoge archivos y directorios en un recorrido inicial y repite el
+escaneo después del lote para verificar conteos. Los selectores de archivos y
+directorios comparten el mismo recorrido y reglas de exclusión.
 
-Los siguientes prototipos y resultados locales se conservan como referencia;
-no están integrados en el flujo de renombrado de la CLI.
+Los nombres preparados se transportan desde el escaneo hasta la planificación.
+La reutilización distingue ruta, tipo de entrada y convención. Si el tipo
+cambia, se vuelve a calcular el nombre; se mantienen las comprobaciones del
+origen, los enlaces simbólicos, los destinos ocupados y las reservas del lote.
+La lista de descartes conserva las rutas originales.
 
-### Experimento: nombres en lotes de 50 con hilos
+Los renombrados utilizan exclusivamente `renameat2(RENAME_NOREPLACE)`.
+Si la biblioteca del sistema, el kernel o el sistema de archivos no admiten
+la operación, el cambio falla sin recurrir a un renombrado que pueda sobrescribir.
+Esto protege el destino; no elimina todas las carreras posibles sobre el origen.
+La CLI rechaza plataformas distintas de Linux.
 
-`experiments/batch_names.py` compara el flujo actual con un prototipo que
-normaliza lotes de 50 nombres de forma secuencial o con 2, 4 y 8 hilos.
-La CLI sigue usando el flujo actual. El GIL ya está activo en el intérprete
-medido; no es una función que se añada al renombrador.
+Las reglas de normalización son una política de nombres, no una lista de
+caracteres prohibidos por Linux. Se conserva el comportamiento previo:
+`MiArchivo.TXT` → `mi-archivo.txt`; `Informe!.TXT` se descarta por pérdida
+de caracteres. Se conserva también el tratamiento de cambios de mayúsculas
+para sistemas de archivos que no las distinguen.
 
-Para reproducir las mediciones sin tocar unidades reales:
+## Experimentos históricos
 
-```bash
-.venv/bin/python -m experiments.batch_names --names 10000 --files 1000 --repeats 5
-.venv/bin/python -m pytest tests/test_batch_experiment.py
-```
+Los scripts de `experiments/` y sus resultados JSON se conservan como referencia.
+Las mediciones registradas corresponden a versiones anteriores; no describen
+el rendimiento de la implementación actual. Los prototipos pueden ejecutarse
+sobre árboles temporales, pero sus modos no representan necesariamente la CLI.
 
-Resultados locales con Python 3.13.12, GIL activo y 12 CPU lógicas, usando
-medianas de cinco repeticiones. Los datos completos están en
-[`experiments/batch_names_results.json`](experiments/batch_names_results.json).
+### Rutas descartadas por pérdida de caracteres
 
-| Variante | Normalizar 10 000 nombres | Escanear y renombrar 1000 archivos |
-| :--- | ---: | ---: |
-| Actual | 101.4 ms | 72.4 ms |
-| Lotes de 50, secuencial con caché | 101.6 ms | 72.2 ms |
-| Lotes de 50, 2 hilos con caché | 113.3 ms | 72.7 ms |
-| Lotes de 50, 4 hilos con caché | 113.0 ms | 70.6 ms |
-| Lotes de 50, 8 hilos con caché | 125.8 ms | 73.9 ms |
-
-Todos los modos produjeron los mismos destinos y contenidos. Las pruebas
-también cubren lotes vacíos e incompletos, colisiones entre lotes, exclusiones,
-carpetas anidadas, vista previa, enlaces simbólicos y omisiones por pérdida de caracteres. Las reservas de destinos y los renombrados se mantienen secuenciales;
-se paraleliza únicamente el cálculo de nombres.
-
-La normalización aislada fue entre un 11% y un 24% más lenta con hilos. Las
-diferencias del flujo completo son pequeñas y se solapan entre repeticiones;
-no demuestran una mejora consistente. Las variantes por lotes reutilizan los
-nombres mediante una caché, por lo que cualquier diferencia con el flujo
-actual incluye ese cambio; la variante secuencial con caché permite compararlo.
-
-El tiempo incluye escaneo, normalización, creación del pool, planificación y
-renombrado. Excluye creación y borrado de datos, salida de logging y espera
-humana de confirmaciones. Los archivos son pequeños, temporales y locales:
-estas cifras no representan el rendimiento de un SSD externo ni de una unidad
-de red. Los lotes agrupan el trabajo, pero el prototipo sigue guardando el plan
-completo en memoria.
-
-### Experimento: reutilizar el trabajo de obtención de rutas
-
-`experiments/acquisition_reuse.py` compara el flujo actual con dos prototipos:
-reutilizar los nombres calculados durante los dos recorridos existentes y,
-además, obtener archivos y directorios en un único recorrido. La CLI conserva
-su implementación actual. El experimento solo modifica árboles temporales.
-
-La siguiente tabla describe el flujo evaluado en el experimento original, anterior a la omisión automática por pérdida de caracteres.
-
-| Trabajo | Flujo actual | Recomendación |
-| :--- | :--- | :--- |
-| Enumeración del árbol | Una vez para archivos y otra para directorios | Unificar la obtención, manteniendo listas separadas para ordenar |
-| Limpieza de cada nombre seleccionado | Obtención, planificación y aviso de pérdida | Calcular en la obtención y transportar el nombre limpio |
-| Tipo del origen y enlaces simbólicos | Obtención y acciones posteriores | Conservar comprobaciones actuales: el origen puede cambiar |
-| Disponibilidad del destino | Planificación y ejecución | Conservar ambas; un destino puede ocuparse después del plan |
-| Reservas de destinos | Planificación global | Mantener después de ordenar, compartidas entre archivos y directorios |
-| Confirmación de pérdida de caracteres | Antes de ejecutar cada cambio | Reutilizar el nombre limpio sin sufijo de colisión; mantener la confirmación |
-
-La caché del prototipo distingue `(ruta, es_directorio)`. Una ruta que cambia
-de directorio a archivo necesita las reglas de archivo: `01. Informe` se
-convierte en `informe` como directorio y en `01.informe` como archivo. Por eso
-no basta con recordar el nombre usando solo la ruta. Tampoco conviene resolver
-colisiones durante el recorrido: cambiaría el orden de asignación de sufijos.
-Se mantienen archivos primero y directorios de mayor a menor profundidad.
-
-Para reproducir:
-
-```bash
-.venv/bin/python -m experiments.acquisition_reuse --files 1000 --repeats 7
-.venv/bin/python -m experiments.acquisition_reuse --files 5000 --repeats 5
-.venv/bin/python -m pytest tests/test_acquisition_reuse.py
-```
-
-Resultados locales, Python 3.13.12, medianas de siete repeticiones para 1000
-archivos, más casos auxiliares. Las variantes se alternan en orden aleatorio;
-las dos escalas se miden por separado para evitar competencia entre benchmarks.
-
-| Variante | Vista previa | Escaneo y renombrado |
-| :--- | ---: | ---: |
-| Actual | 61.86 ms | 75.41 ms |
-| Reutilizar nombres, dos recorridos | 53.75 ms | 66.01 ms |
-| Reutilizar nombres, un recorrido | 48.16 ms | 58.84 ms |
-
-El último prototipo reduce el tiempo mediano un 22.2% en vista previa y un
-22.0% al renombrar. La instrumentación, ejecutada fuera de las mediciones,
-registra 3006 → 1003 llamadas de limpieza de archivos y 26 → 13 llamadas a
-`iterdir`. Son llamadas de Python, no un conteo de operaciones físicas del disco.
-Los datos y muestras están en
-[`experiments/acquisition_reuse_results.json`](experiments/acquisition_reuse_results.json).
-
-Las pruebas del experimento comparan destinos, contenidos y mensajes. También
-cubren colisiones, exclusiones, nombres inválidos, enlaces rotos, carpetas
-anidadas, vista previa y omisiones por pérdida de caracteres. También simulan
-orígenes eliminados, convertidos en enlaces o cambiados de tipo después de la
-obtención, destinos ocupados después del escaneo y después de planificar, y
-orígenes convertidos en enlaces después de comprobar la longitud.
-
-La recomendación es transportar datos preparados desde la obtención hasta el
-plan, incluyendo ruta, tipo observado y nombre limpio, y conservar las
-validaciones del estado del disco en planificación y ejecución. La caché usa
-memoria adicional proporcional a los nombres registrados. Los tiempos incluyen
-obtención, ordenación, planificación y ejecución; excluyen creación y borrado
-del árbol, instrumentación, salida de logging y espera humana. Los archivos
-son pequeños y locales: estas cifras no estiman el rendimiento de una unidad
-externa o de red ni garantizan protección atómica contra cambios concurrentes
-entre la última comprobación y `rename`.
-
-Con 5000 archivos y cinco repeticiones se obtuvieron estas medianas:
-
-| Variante | Vista previa | Escaneo y renombrado |
-| :--- | ---: | ---: |
-| Actual | 325.63 ms | 385.05 ms |
-| Reutilizar nombres, dos recorridos | 276.00 ms | 344.90 ms |
-| Reutilizar nombres, un recorrido | 249.24 ms | 308.19 ms |
-
-La reducción del último prototipo fue del 23.5% en vista previa y del 20.0%
-al renombrar, con los mismos resultados finales en todas las variantes.
-Muestras completas en
-[`experiments/acquisition_reuse_5000_results.json`](experiments/acquisition_reuse_5000_results.json).
-Validación conjunta registrada al realizar el experimento:
-`.venv/bin/python -m pytest`, **169 pruebas correctas**.
+`rename_files_and_directories(...)` devuelve una lista de `Path` con los archivos
+y directorios descartados por pérdida de caracteres, tanto en vista previa como
+al ejecutar. Son las rutas originales al planificar, no rutas actualizadas tras
+renombrar sus padres. No se persisten ni se reprocesan automáticamente.

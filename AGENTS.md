@@ -2,15 +2,15 @@
 
 ## Project Structure & Module Organization
 
-`main.py` provides the command-line entry point for scanning a configured drive and renaming files and directories. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering; `core/config_loader.py` loads and validates TOML configuration and builds directory trees; `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names, while `utils/helpers.py` provides file metadata helpers. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
+`main.py` provides the command-line entry point for scanning an explicitly supplied directory and renaming files and directories. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering; `core/config_loader.py` loads and validates TOML configuration; `core/traversal.py` shares traversal and prepares names; `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
 
 ## Build, Test, and Development Commands
 
-Use Python 3.13 or newer and run commands from the repository root:
+Use Linux and Python 3.13 or newer and run commands from the repository root:
 
 - `uv sync`: install runtime and development dependencies into `.venv`.
-- `uv run main.py`: preview renames using the default dry-run mode.
-- `uv run main.py --run`: apply renames to the configured drive after reviewing the preview.
+- `uv run main.py path "/path"`: preview renames using the default dry-run mode.
+- `uv run main.py path "/path" --run`: apply renames to the supplied directory after reviewing the preview.
 - `uv run pytest`: run the complete test suite.
 - `uv run pytest tests/test_actions.py`: run filesystem action tests only.
 
@@ -30,4 +30,4 @@ History includes short `fix:` and `feat:` subjects alongside plain descriptive m
 
 ## Configuration & Filesystem Safety
 
-`config.toml` controls naming conventions, `mount_point_label`, and ignored directory names. Verify the selected mount point before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.
+`config.toml` controls naming conventions and ignored directory names. Verify the selected directory before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.
