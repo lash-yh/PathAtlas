@@ -25,7 +25,9 @@ def test_loss_skips_rename_and_logs_count_before_collision_suffix(
     safe.write_text("otro")
     prompt = mocker.patch("builtins.input")
     with caplog.at_level(logging.INFO):
-        rename_files_and_directories([source, safe], dry_run)
+        discarded = rename_files_and_directories([source, safe], dry_run)
+
+    assert discarded == [source]
 
     prompt.assert_not_called()
     assert source.exists() and target.exists()
@@ -34,3 +36,19 @@ def test_loss_skips_rename_and_logs_count_before_collision_suffix(
     assert f"Pérdida: {4 if directory else 1} caracteres" in caplog.text
     assert [r.rename_source for r in caplog.records if hasattr(r, "rename_source")] == [safe]
     assert (safe if dry_run else tmp_path / "otro.txt").read_text() == "otro"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_no_discarded_paths_for_empty_or_safe_batch(tmp_path: Path, dry_run: bool) -> None:
+    assert rename_files_and_directories([], dry_run) == []
+    source = tmp_path / "Informe.TXT"
+    source.touch()
+    assert rename_files_and_directories([source], dry_run) == []
+
+
+def test_loss_check_returns_original_path(tmp_path: Path) -> None:
+    from core.actions import _confirm_name_loss
+
+    source = tmp_path / "Informe!.TXT"
+    source.touch()
+    assert _confirm_name_loss(source, tmp_path / "informe.txt") == [source]

@@ -10,7 +10,6 @@ from pathlib import Path
 
 _AT_FDCWD = -100
 _RENAME_NOREPLACE = 1  # Linux
-_RENAME_EXCL = 4  # Darwin
 
 
 @cache
@@ -19,19 +18,14 @@ def _libc() -> ctypes.CDLL:
 
 
 def rename_without_overwrite(source: Path, target: Path) -> None:
-    if sys.platform == "win32":
-        # En Windows os.rename rechaza un destino ocupado.
-        os.rename(source, target)
-        return
-
-    old, new = os.fsencode(source), os.fsencode(target)
+    if not sys.platform.startswith("linux"):
+        raise OSError(errno.ENOTSUP, "PathAtlas solo admite Linux")
     libc = _libc()
-    if sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
-        result = libc.renameat2(_AT_FDCWD, old, _AT_FDCWD, new, _RENAME_NOREPLACE)
-    elif sys.platform == "darwin" and hasattr(libc, "renamex_np"):
-        result = libc.renamex_np(old, new, _RENAME_EXCL)
-    else:
+    if not hasattr(libc, "renameat2"):
         raise OSError(errno.ENOTSUP, "Renombrado exclusivo no disponible")
+    result = libc.renameat2(
+        _AT_FDCWD, os.fsencode(source), _AT_FDCWD, os.fsencode(target), _RENAME_NOREPLACE,
+    )
     if result != 0:
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error), target)

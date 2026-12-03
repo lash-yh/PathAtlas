@@ -157,7 +157,7 @@ def test_newly_occupied_destination_is_skipped_without_overwrite(
     assert "Destination is occupied" in caplog.text
 
 
-def test_question_mark_and_asterisk_are_filtered_outside_linux(mocker: MockerFixture) -> None:
+def test_question_mark_and_asterisk_remain_separators(mocker: MockerFixture) -> None:
     mocker.patch("utils.text_utils._INVALID_CHARACTERS", frozenset('<>:"/\\|?*'))
     assert clean_file_name(Path("C++? C#*.TXT")) == "c++-c#.txt"
 

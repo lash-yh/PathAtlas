@@ -84,12 +84,10 @@ def test_toml_conventions_apply_recursively_and_preserve_exclusions(
     protected.write_text("protegido")
     walked = mocker.spy(Path, "iterdir")
     mocker.patch("sys.argv", ["main.py", "path", str(root)] + (["--run"] if run else []))
-    mount = mocker.patch("main.find_ssd_mount_point")
 
     with caplog.at_level(logging.INFO):
         main()
 
-    mount.assert_not_called()
     assert walked.call_count == 6  # Tres directorios, un recorrido antes y otro después.
     assert all(call.args[0] != ignored for call in walked.call_args_list)
     assert protected.read_text() == "protegido"
@@ -113,11 +111,9 @@ def test_json_configuration_is_no_longer_used(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "config.json").write_text('{"mount_point_label": "SSD"}')
-    mocker.patch("sys.argv", ["main.py"])
-    mount = mocker.patch("main.find_ssd_mount_point")
+    mocker.patch("sys.argv", ["main.py", "path", str(tmp_path)])
 
     with pytest.raises(SystemExit) as error:
         main()
 
     assert error.value.code == 2
-    mount.assert_not_called()

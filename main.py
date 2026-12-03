@@ -1,12 +1,12 @@
 from pathlib import Path
 import argparse
 import logging
+import sys
 from core.actions import (
     organize_for_depth_and_alphabetical,
     rename_files_and_directories,
 )
 from core.config_loader import load_config
-from core.mounts import find_ssd_mount_point
 from core.traversal import scan_entries
 
 
@@ -53,7 +53,7 @@ def _directory_path(value: str) -> Path:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Rename your files and directories")
     parser.add_argument('--run', action='store_true', help='Apply renames')
-    subcommands = parser.add_subparsers(dest='command')
+    subcommands = parser.add_subparsers(dest='command', required=True)
     path_parser = subcommands.add_parser('path', help='Work on a directory supplied explicitly')
     path_parser.add_argument('directory', type=_directory_path, help='Directory to scan recursively')
     path_parser.add_argument(
@@ -66,6 +66,8 @@ def main() -> None:
     _configure_logging()
 
     parser = _build_parser()
+    if not sys.platform.startswith("linux"):
+        parser.error("PathAtlas solo admite Linux")
     args = parser.parse_args()
 
     dry_run = not args.run
@@ -80,17 +82,7 @@ def main() -> None:
     file_convention = config["naming"]["files"]
     directory_convention = config["naming"]["directories"]
 
-    if args.command == 'path':
-        source_path = args.directory
-    else:
-        mount_label = config["mount_point_label"]
-        if not mount_label:
-            logging.error("Config 'mount_point_label' is required for drive detection")
-            parser.exit(2)
-        source_path = find_ssd_mount_point(mount_label)
-        if not source_path:
-            logging.error("Drive with label '%s' not found in disk partitions", mount_label)
-            return
+    source_path = args.directory
 
     before = scan_entries(
         source_path, ignore_list, file_convention=file_convention,
@@ -112,7 +104,8 @@ def main() -> None:
     )
 
     rename_files_and_directories(
-        [*files, *directories], dry_run, file_convention=file_convention,
+        [*files, *directories], dry_run, prepared_names=before.prepared_names,
+        file_convention=file_convention,
         directory_convention=directory_convention,
     )
 

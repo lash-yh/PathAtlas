@@ -1,6 +1,5 @@
 import unicodedata as udd
 import re
-import sys
 from pathlib import Path
 from typing import Literal
 
@@ -16,9 +15,8 @@ NAMING_CONVENTIONS: tuple[NamingConvention, ...] = (
 )
 
 
-_INVALID_CHARACTERS = frozenset('<>:"/\\|?*')
-if sys.platform.startswith('linux'):
-    _INVALID_CHARACTERS -= frozenset('?*')
+# Política de normalización; no representa los caracteres prohibidos por Linux.
+_INVALID_CHARACTERS = frozenset('<>:"/\\|')
 
 
 _COLLISION_SUFFIX = re.compile(r"(?<=.)\([0-9a-f]{32}\)$", re.IGNORECASE)

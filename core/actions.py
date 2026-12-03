@@ -5,8 +5,25 @@ import uuid
 from collections.abc import Iterable
 from pathlib import Path
 
+from core.traversal import PreparedNames
 from core.atomic_rename import rename_without_overwrite
 from utils.text_utils import NamingConvention, clean_directory_name, clean_file_name
+
+
+
+def _prepared_name(
+    path: Path, is_directory: bool, convention: NamingConvention,
+    names: PreparedNames | None,
+) -> str:
+    # El tipo se comprueba de nuevo en disco; no se reutiliza si ha cambiado.
+    key = (path, is_directory, convention)
+    if names is not None and key in names:
+        return names[key]
+    cleaner = clean_directory_name if is_directory else clean_file_name
+    cleaned = cleaner(path, convention)
+    if names is not None:
+        names[key] = cleaned
+    return cleaned
 
 
 def _unique_path(
@@ -29,6 +46,7 @@ def resolve_name_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
     *, file_convention: NamingConvention = "kebab-case",
     directory_convention: NamingConvention = "kebab-case",
+    prepared_names: PreparedNames | None = None,
 ) -> Path | None:
     """Limpia el nombre y resuelve colisiones con disco y destinos reservados.
 
@@ -42,9 +60,9 @@ def resolve_name_path(
 
     is_directory = base_path.is_dir()
     if is_directory:
-        new_name = clean_directory_name(base_path, directory_convention)
+        new_name = _prepared_name(base_path, True, directory_convention, prepared_names)
     elif base_path.is_file():
-        new_name = clean_file_name(base_path, file_convention)
+        new_name = _prepared_name(base_path, False, file_convention, prepared_names)
 
     if not new_name or new_name in {".", ".."}:
         raise ValueError(f"new name is empty: {base_path}")
@@ -75,22 +93,28 @@ def organize_for_depth_and_alphabetical(list_items: Iterable[Path]) -> list[Path
 def build_rename_plan(
     list_items: Iterable[Path], *, file_convention: NamingConvention = "kebab-case",
     directory_convention: NamingConvention = "kebab-case",
+    prepared_names: PreparedNames | None = None,
+    discarded_paths: list[Path] | None = None,
 ) -> list[tuple[Path, Path]]:
     """Valida el lote antes de modificarlo y reserva los destinos válidos."""
+    names = dict(prepared_names) if prepared_names is not None else {}
     plan: list[tuple[Path, Path]] = []
     reserved_paths: set[Path] = set()
     for item in list_items:
         try:
             new_path = resolve_name_path(
                 item, reserved_paths, file_convention=file_convention,
-                directory_convention=directory_convention,
+                directory_convention=directory_convention, prepared_names=names,
             )
             if new_path is None or new_path.name == item.name:
                 continue
-            if not _confirm_name_loss(
+            discarded = _confirm_name_loss(
                 item, new_path, file_convention=file_convention,
-                directory_convention=directory_convention,
-            ):
+                directory_convention=directory_convention, prepared_names=names,
+            )
+            if discarded:
+                if discarded_paths is not None:
+                    discarded_paths.extend(discarded)
                 continue
             reserved_paths.add(new_path)
             plan.append((item, new_path))
@@ -107,15 +131,19 @@ def _confirm_name_loss(
     item: Path, new_path: Path, *,
     file_convention: NamingConvention = "kebab-case",
     directory_convention: NamingConvention = "kebab-case",
-) -> bool:
-    """Advierte de la reducción de longitud sin contar sufijos de colisión."""
+    prepared_names: PreparedNames | None = None,
+) -> list[Path]:
+    """Devuelve el origen descartado (o una lista vacía), sin contar UUID.
+
+    Incluye archivos y directorios; las rutas reflejan el momento del plan.
+    """
     cleaned_name = (
-        clean_directory_name(item, directory_convention) if item.is_dir()
-        else clean_file_name(item, file_convention)
+        _prepared_name(item, True, directory_convention, prepared_names) if item.is_dir()
+        else _prepared_name(item, False, file_convention, prepared_names)
     )
     lost_characters = len(item.name) - len(cleaned_name)
     if lost_characters <= 0:
-        return True
+        return []
 
     logging.warning(
         "Se omite %s por pérdida de caracteres: original=%r (%d caracteres), "
@@ -124,17 +152,20 @@ def _confirm_name_loss(
         item, item.name, len(item.name), new_path.name, cleaned_name,
         len(cleaned_name), lost_characters, lost_characters / len(item.name) * 100,
     )
-    return False
+    return [item]
 
 
 def rename_files_and_directories(
     list_items: Iterable[Path], is_dry_run: bool, *,
     file_convention: NamingConvention = "kebab-case",
     directory_convention: NamingConvention = "kebab-case",
-) -> None:
+    prepared_names: PreparedNames | None = None,
+) -> list[Path]:
+    """Devuelve las rutas originales descartadas por pérdida de caracteres."""
+    discarded_paths: list[Path] = []
     plan = build_rename_plan(
-        list_items, file_convention=file_convention,
-        directory_convention=directory_convention,
+        list_items, discarded_paths=discarded_paths, file_convention=file_convention,
+        directory_convention=directory_convention, prepared_names=prepared_names,
     )
     for item, new_path in plan:
         try:
@@ -158,3 +189,4 @@ def rename_files_and_directories(
             logging.error("Permission denied — could not rename: %s -> %s", item, new_path)
         except OSError as error:
             logging.error("OS error while renaming %s: %s", item, error)
+    return discarded_paths

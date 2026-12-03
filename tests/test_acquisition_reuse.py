@@ -117,7 +117,7 @@ def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
     current, reuse, single = (counts[mode] for mode in MODES)
     assert current["iterdir"] == reuse["iterdir"] == 2 * single["iterdir"]
     for operation in ("clean_file_name", "clean_directory_name"):
-        assert current[operation] == 3 * reuse[operation] == 3 * single[operation]
+        assert current[operation] == 2 * reuse[operation] == 2 * single[operation]
     # La caché elimina cálculos puros, conserva consultas de seguridad al disco.
     for operation in ("exists", "samefile", "is_symlink", "is_dir", "is_file"):
         assert reuse.get(operation, 0) == current.get(operation, 0)
@@ -149,10 +149,10 @@ def test_source_becoming_symlink_after_loss_check_is_skipped(
     outside = tmp_path / "externo"
     outside.write_text("protegido")
 
-    def swap_after_check(*args: object, **kwargs: object) -> bool:
+    def swap_after_check(*args: object, **kwargs: object) -> list[Path]:
         source.unlink()
         source.symlink_to(outside)
-        return True
+        return []
 
     mocker.patch("core.actions._confirm_name_loss", side_effect=swap_after_check)
     run_tree(tmp_path, mode)

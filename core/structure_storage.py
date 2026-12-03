@@ -1,5 +1,6 @@
 """Lectura y escritura de instantáneas de directorios en JSON."""
 
+import fcntl
 import json
 import logging
 import os
@@ -14,24 +15,12 @@ from core.traversal import DirectoryTree
 @contextmanager
 def _snapshot_lock(path: Path) -> Iterator[None]:
     """Serializa lectura y reemplazo aunque cambie el inodo de la instantánea."""
-    if os.name == "nt":
-        import msvcrt
-
-        # El archivo de bloqueo permanece para que todos abran la misma entrada.
-        lock_path = path.with_name(f".{path.name}.lock")
-        with lock_path.open("a+b") as lock:
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-            yield
-    else:
-        import fcntl
-
-        directory = os.open(path.parent, os.O_RDONLY)
-        try:
-            fcntl.flock(directory, fcntl.LOCK_EX)
-            yield
-        finally:
-            os.close(directory)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)
 
 
 def save_structure_directories(structure_path: Path | None, new_structure: DirectoryTree) -> None:

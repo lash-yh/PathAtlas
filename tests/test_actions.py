@@ -195,14 +195,14 @@ def test_case_only_hard_link_is_a_collision(tmp_path: Path, uuid_hex: str) -> No
     assert resolve_name_path(source) == tmp_path / f"foto({uuid_hex}).txt"
 
 
-def test_plan_keeps_windows_case_only_change(mocker: MockerFixture) -> None:
+def test_plan_keeps_case_only_change(mocker: MockerFixture) -> None:
     from pathlib import PureWindowsPath
     from core.actions import build_rename_plan
 
     source = PureWindowsPath("Foto.TXT")
     target = PureWindowsPath("foto.txt")
     mocker.patch("core.actions.resolve_name_path", return_value=target)
-    mocker.patch("core.actions._confirm_name_loss", return_value=True)
+    mocker.patch("core.actions._confirm_name_loss", return_value=[])
     assert [(old.name, new.name) for old, new in build_rename_plan([source])] == [
         ("Foto.TXT", "foto.txt"),
     ]
@@ -228,4 +228,4 @@ def test_unsupported_exclusive_rename_keeps_source(
     rename_files_and_directories([source], False)
     assert source.exists()
     assert not (tmp_path / "mi-archivo.txt").exists()
-    assert "Renombrado exclusivo no disponible" in caplog.text
+    assert "PathAtlas solo admite Linux" in caplog.text
