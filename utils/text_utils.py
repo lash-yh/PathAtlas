@@ -23,20 +23,23 @@ def clean_name(name: str) -> str:
         " " if c in _INVALID_CHARACTERS or udd.category(c).startswith('C') else c
         for c in without_accents
     )
-    cleaned = re.sub(r'copy[\s_·-]+of[\s_·-]*', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'[\s_·-]+', '-', cleaned.lower()).strip('-')
-    return cleaned.rstrip('.')
+    cleaned = re.sub(r'[\s_·-]+', '-', cleaned.lower())
+    return cleaned.lstrip('-').rstrip('-.')
 
 
 def clean_file_name(path_file: Path) -> str:
     """Limpia el nombre y la extensión; devuelve vacío si falta un nombre válido."""
-    name = clean_name(path_file.stem)
-    if not name:
-        return ""
-    return f"{name}{clean_name(path_file.suffix)}"
+    # Al quitar puntos finales puede quedar visible la extensión real.
+    name = clean_name(path_file.name)
+    stem, dot, extension = name.rpartition(".")
+    if not dot or (not stem and path_file.name.startswith(".")):
+        return name
+
+    # Una base vacía como la de "---.TXT" no debe generar un archivo oculto.
+    stem = stem.rstrip("-.")
+    return f"{stem}.{extension}" if stem else ""
 
 
 def clean_directory_name(path_dir: Path) -> str:
-    """Limpia el nombre eliminando los prefijos numéricos iniciales."""
-    title = re.sub(r'^(?:\d+[\s.·-]+)+', '', path_dir.name).strip()
-    return clean_name(title)
+    """Normaliza el directorio conservando la numeración y los ceros iniciales."""
+    return clean_name(path_dir.name)

@@ -90,12 +90,14 @@ def main() -> None:
         parser.exit(2)
     ignore_list = frozenset(config["ignore"])
 
+    # Recorridos 1 y 2. Se cuentan archivos y directorios por separado.
     before_files, before_directories = _count_entries(source_path, ignore_list)
     logging.info(
         "Antes de la normalización: %d archivos y %d directorios",
         before_files, before_directories, extra={"scan_summary": True},
     )
 
+    # Recorridos 3 y 4. Los pendientes podrían obtenerse durante el conteo inicial.
     files = organize_for_depth_and_alphabetical(
         get_name_files(source_path, ignore_list))
 
@@ -109,6 +111,7 @@ def main() -> None:
 
     rename_files_and_directories([*files, *directories], dry_run)
 
+    # Recorridos 5 y 6. Se vuelve a contar cada tipo de entrada por separado.
     after_files, after_directories = _count_entries(source_path, ignore_list)
     logging.info(
         "Después de la normalización: %d archivos y %d directorios",
@@ -127,6 +130,7 @@ def main() -> None:
             extra={"scan_summary": True},
         )
 
+    # Recorridos 7 y 8. Los pendientes podrían contarse durante el conteo final.
     remaining_files = sum(1 for _ in get_name_files(source_path, ignore_list))
     remaining_directories = sum(1 for _ in get_name_directories(source_path, ignore_list))
     logging.info(

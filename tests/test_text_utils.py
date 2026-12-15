@@ -28,47 +28,57 @@ def test_clean_file_name_preserves_extension() -> None:
     path_complex = Path("Video_Tutorial_C++.mp4")
     assert clean_file_name(path_complex) == "video-tutorial-c++.mp4"
 
-def test_clean_directory_name_removes_numeric_prefixes() -> None:
-    # Validar la eliminación de prefijos numéricos
-    path1 = Path("01. Carpeta")
-    assert clean_directory_name(path1) == "carpeta"
-
-    path2 = Path("123 - Otra Carpeta")
-    assert clean_directory_name(path2) == "otra-carpeta"
-
-    path3 = Path("05. Directorio")
-    assert clean_directory_name(path3) == "directorio"
-
-    # Caso donde el número no está al inicio
-    path4 = Path("Carpeta 01")
-    assert clean_directory_name(path4) == "carpeta-01"
-
 
 @pytest.mark.parametrize("name, expected", [
+    ("Copy of Informe.TXT", "copy-of-informe.txt"),
+    ("Photocopy Office.PDF", "photocopy-office.pdf"),
+    ("Copy Office.TXT", "copy-office.txt"),
+    ("COPY_OF Reporte", "copy-of-reporte"),
+    ("Copy·of Aportación", "copy-of-aportacion"),
+    ("Copy-of-02. Datos", "copy-of-02.-datos"),
+    ("01. Mi Carpeta", "01.-mi-carpeta"),
+    ("01_Informe", "01-informe"),
+    ("01. 02_Recetas", "01.-02-recetas"),
+    ("0001. Informe", "0001.-informe"),
+    ("01.02.03", "01.02.03"),
+    ("01.", "01"),
+    ("123 - Otra Carpeta", "123-otra-carpeta"),
+    ("Carpeta 01", "carpeta-01"),
+    ("01· Aportación", "01-aportacion"),
+    ("01. 02· Aportacio\u0301n", "01.-02-aportacion"),
+    ("01·02· Aportación", "01-02-aportacion"),
+    ("Programación C++ 2026.PDF", "programacion-c++-2026.pdf"),
+    ("Archivo(1).TXT", "archivo(1).txt"),
+    ("Versión 01.02.003.TAR.GZ", "version-01.02.003.tar.gz"),
     ("Aportación", "aportacion"),
     ("Aportacio\u0301n", "aportacion"),
     ("APORTACIÓN", "aportacion"),
     ("r5-·-Cuadro de Aportación", "r5-cuadro-de-aportacion"),
     ("r5·Cuadro", "r5-cuadro"),
     (" · Aportación · ", "aportacion"),
-    ("Copy·of Aportación", "aportacion"),
+    ("a.-.", "a"),
+    ("a -.", "a"),
+    ("01__· -- A...---.", "01-a"),
 ])
-def test_clean_name_normalizes_reported_accents_and_middle_dots(
-    name: str, expected: str
-) -> None:
+def test_normalization_is_idempotent(name: str, expected: str) -> None:
     assert clean_name(name) == expected
     assert clean_name(expected) == expected
-    assert clean_file_name(Path(f"{name}.PDF")) == f"{expected}.pdf"
-    assert clean_directory_name(Path(f"01. {name}")) == expected
+    for normalize in (clean_file_name, clean_directory_name):
+        cleaned = normalize(Path(name))
+        assert cleaned == expected
+        assert normalize(Path(cleaned)) == cleaned
 
 
-@pytest.mark.parametrize("name", [
-    "01· Aportación",
-    "01. 02· Aportacio\u0301n",
-    "01·02· Aportación",
+@pytest.mark.parametrize("name, expected", [
+    ("Informe _.TXT", "informe.txt"),
+    ("Informe . .TXT", "informe.txt"),
+    ("A-..B", "a.b"),
+    ("A-.TXT.", "a.txt"),
+    (".ENV", ".env"),
+    ("---.TXT", ""),
+    ("<<<.TXT", ""),
 ])
-def test_directory_numeric_prefixes_accept_middle_dot_separators(name: str) -> None:
-    cleaned = clean_directory_name(Path(name))
-
-    assert cleaned == "aportacion"
-    assert clean_directory_name(Path(cleaned)) == cleaned
+def test_file_extension_and_empty_stem(name: str, expected: str) -> None:
+    cleaned = clean_file_name(Path(name))
+    assert cleaned == expected
+    assert clean_file_name(Path(cleaned)) == cleaned

@@ -25,10 +25,10 @@ def test_acquisition_reuse_matches_destinations_and_contents(
         make_tree(root, 402)
         (root / "limpio.txt").write_text("limpio")
         (root / "---").write_text("invalido")
-        (root / "01.").mkdir()
+        (root / "___").mkdir()
         (root / "Carpeta").write_text("archivo")
-        (root / "01. Carpeta").mkdir()
-        (root / "Copy of Informe.TXT").write_text("confirmacion")
+        (root / "Cárpeta").mkdir()
+        (root / "________Informe.TXT").write_text("confirmacion")
         (root / "Enlace.TXT").symlink_to("no-existe")
         before = snapshot(root)
         caplog.clear()
@@ -37,7 +37,7 @@ def test_acquisition_reuse_matches_destinations_and_contents(
         previews.append([record.getMessage().replace(str(root), "ROOT")
                          for record in caplog.records])
         assert (root / "---").read_text() == "invalido"
-        assert (root / "01.").is_dir()
+        assert (root / "___").is_dir()
         assert (root / "Enlace.TXT").is_symlink()
         if dry_run:
             assert snapshot(root) == before
@@ -54,9 +54,9 @@ def test_acquisition_reuse_matches_destinations_and_contents(
 def test_disk_changes_after_acquisition_still_require_live_validation(
     tmp_path: Path, mocker: MockerFixture, mode: str, change: str,
 ) -> None:
-    source = tmp_path / "01. Informe"
+    source = tmp_path / "Informe _.TXT"
     source.mkdir()
-    target = tmp_path / "informe"
+    target = tmp_path / "informe-.txt"
     planner = actions.build_rename_plan
 
     def change_then_plan(items: list[Path]) -> list[tuple[Path, Path]]:
@@ -74,13 +74,13 @@ def test_disk_changes_after_acquisition_still_require_live_validation(
     run_tree(tmp_path, mode)
     if change == "destination":
         assert target.read_text() == "ocupante"
-        assert (tmp_path / "informe(1)").is_dir()
+        assert (tmp_path / "informe-.txt(1)").is_dir()
     elif change == "source_link":
         assert source.is_symlink()
         assert not target.exists()
     elif change == "source_type":
-        # Los prefijos numéricos solo se eliminan de directorios.
-        assert (tmp_path / "01.-informe").read_text() == "ahora archivo"
+        # Solo los archivos limpian los separadores antes de la extensión.
+        assert (tmp_path / "informe.txt").read_text() == "ahora archivo"
         assert not target.exists()
     else:
         assert not source.exists() and not target.exists()
@@ -123,7 +123,7 @@ def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
 def test_reused_name_preserves_loss_confirmation_with_collision(
     tmp_path: Path, mocker: MockerFixture, mode: str, answer: str,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "________Informe.TXT"
     source.write_text("original")
     target = tmp_path / "informe.txt"
     target.write_text("existente")
@@ -140,7 +140,7 @@ def test_reused_name_preserves_loss_confirmation_with_collision(
 def test_source_becoming_symlink_during_confirmation_is_skipped(
     tmp_path: Path, mocker: MockerFixture, mode: str,
 ) -> None:
-    source = tmp_path / "Copy of Informe.TXT"
+    source = tmp_path / "________Informe.TXT"
     source.write_text("original")
     outside = tmp_path / "externo"
     outside.write_text("protegido")

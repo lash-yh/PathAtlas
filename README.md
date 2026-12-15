@@ -10,7 +10,7 @@ Desde Python también puedes guardar árboles de directorios en JSON.
 
 *   **Normalización y renombrado:**
     *   Convierte nombres y extensiones a minúsculas, elimina tildes, unifica espacios y guiones bajos como guiones y conserva signos compatibles como `+`, `#`, `!`, `%` y paréntesis.
-    *   Elimina expresiones como `Copy of` y prefijos numéricos iniciales en nombres de carpetas.
+    *   Conserva todas las palabras, la numeración inicial y los ceros a la izquierda en archivos y carpetas.
     *   Gestión automática de colisiones agregando sufijos numéricos (ej: `nombre(1).txt`) para evitar sobrescribir archivos existentes.
     *   Procesa primero los archivos y después las carpetas, de mayor a menor profundidad y con orden alfabético dentro de cada nivel.
     *   Omite enlaces simbólicos y carpetas excluidas; solicita confirmación al aplicar un cambio que reduzca el nombre en más de cuatro caracteres.
@@ -147,20 +147,26 @@ antes de `path` o después de la ruta.
 La limpieza conserva símbolos y puntuación como `+`, `#`, `!`, `%`, `&`,
 paréntesis y puntos. En Linux también conserva `?` y `*`; en otros sistemas
 los sustituye por separadores. Los caracteres `<>:"/\\|` y los de control
-se sustituyen por separadores. Se mantienen las reglas de minúsculas,
-eliminación de tildes, espacios/guiones bajos a guiones y eliminación de
-prefijos numéricos en directorios. El punto medio `·` se convierte en un
-separador y los separadores consecutivos se reducen a un solo guion.
-También se eliminan expresiones `Copy of` (incluidas las variantes con
-guiones, guiones bajos o puntos medios) y puntos finales.
+se sustituyen por separadores. La limpieza convierte las letras a minúsculas,
+quita las tildes y conserva las palabras, incluida la expresión `Copy of`.
+Los números y sus ceros iniciales se mantienen tanto en archivos como en carpetas.
+
+Cada secuencia de espacios, guiones bajos, puntos medios y guiones se reduce
+a un guion. Se quitan los guiones iniciales y todas las combinaciones de puntos
+y guiones finales. En archivos se aplica también este recorte al final del
+nombre base, antes de la última extensión. Repetir la normalización de un
+nombre ya limpio produce el mismo resultado.
 
 Ejemplos:
 
 - `Programación en C++ y C#.TXT` → `programacion-en-c++-y-c#.txt`.
-- `Copy of Informe.TXT` → `informe.txt`.
+- `Copy of Informe.TXT` → `copy-of-informe.txt`.
+- `Photocopy Office.PDF` → `photocopy-office.pdf`.
 - `Aportación.PDF` → `aportacion.pdf` (también con tilde descompuesta en Unicode).
 - `r5-·-Cuadro de Aportación.PDF` → `r5-cuadro-de-aportacion.pdf`.
-- Carpeta `01. Mis Documentos` → `mis-documentos`.
+- Carpeta `01. Mis Documentos` → `01.-mis-documentos`.
+- Carpeta `01_Informe` → `01-informe`.
+- `Versión 01.02.03.TAR.GZ` → `version-01.02.03.tar.gz`.
 - En Linux, `A!.TXT` → `a!.txt` y `A?.TXT` → `a?.txt`.
 - Un sufijo de colisión como `archivo(1).txt` se conserva en ejecuciones posteriores.
 
@@ -175,7 +181,7 @@ omiten como origen y cuentan como destinos ocupados, incluso si están rotos.
 
 Si la limpieza reduce el nombre en más de 4 caracteres, se muestran el nombre
 original, el destino, el nombre limpio, las longitudes y el porcentaje de
-reducción. Por ejemplo, `Copy of Informe.TXT` → `informe.txt` pierde 8 de
+reducción. Por ejemplo, `________Informe.TXT` → `informe.txt` pierde 8 de
 19 caracteres (42.1%). El cálculo incluye la extensión y excluye los sufijos
 añadidos por colisiones, para que estos no oculten la pérdida.
 
@@ -295,10 +301,10 @@ Se encontraron estas repeticiones:
 | Reservas de destinos | Planificación global | Mantener después de ordenar, compartidas entre archivos y directorios |
 | Confirmación de pérdida de caracteres | Antes de ejecutar cada cambio | Reutilizar el nombre limpio sin sufijo de colisión; mantener la confirmación |
 
-La caché del prototipo distingue `(ruta, es_directorio)`. Una ruta que cambia
-de directorio a archivo necesita las reglas de archivo: `01. Informe` se
-convierte en `informe` como directorio y en `01.-informe` como archivo. Por eso
-no basta con recordar el nombre usando solo la ruta. Tampoco conviene resolver
+La caché del prototipo distingue `(ruta, es_directorio)`. Por ejemplo,
+`Informe _.TXT` se convierte en `informe-.txt` como directorio y en
+`informe.txt` como archivo. Si cambia el tipo, hay que volver a calcular
+el nombre. Tampoco conviene resolver
 colisiones durante el recorrido: cambiaría el orden de asignación de sufijos.
 Se mantienen archivos primero y directorios de mayor a menor profundidad.
 

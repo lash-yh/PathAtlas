@@ -49,7 +49,7 @@ def test_resolve_name_path_directory(mocker: MockerFixture) -> None:
     mocker.patch.object(Path, "exists", return_value=False)
 
     result = resolve_name_path(path)
-    assert result == Path("/tmp/mi-carpeta")
+    assert result == Path("/tmp/01.-mi-carpeta")
 
 def test_resolve_name_path_empty_error(mocker: MockerFixture) -> None:
     path = Path("/tmp/---")
@@ -134,5 +134,5 @@ def test_rename_files_then_deepest_directories(tmp_path: Path) -> None:
     rename_files_and_directories(files, is_dry_run=False)
     rename_files_and_directories(directories, is_dry_run=False)
 
-    result = tmp_path / "mi-carpeta" / "sub-carpeta" / "mi-archivo.txt"
+    result = tmp_path / "01.-mi-carpeta" / "02.-sub-carpeta" / "mi-archivo.txt"
     assert result.read_text() == "contenido"

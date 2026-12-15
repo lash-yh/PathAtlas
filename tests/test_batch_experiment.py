@@ -44,7 +44,7 @@ def test_batch_confirmation_stays_on_main_thread_and_preserves_content(
 ) -> None:
     root = tmp_path / "root"
     root.mkdir()
-    source = root / "Copy of Informe.TXT"
+    source = root / "________Informe.TXT"
     source.write_text("contenido")
     link = root / "Enlace.TXT"
     link.symlink_to(source)

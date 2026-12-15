@@ -50,6 +50,31 @@ def test_cli_groups_file_and_directory_renames(
         assert (child / "A.TXT").read_text() == "first"
 
 
+def test_cli_second_run_preserves_numbered_tree_and_collision(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text('{"ignore": []}')
+    root = tmp_path / "selected"
+    nested = root / "01_Informe" / "02. Datos"
+    nested.mkdir(parents=True)
+    (nested / "Copy of Informe.TXT").write_text("nuevo")
+    (nested / "copy-of-informe.txt").write_text("existente")
+    (nested / "Versión 01.02.03.TAR.GZ").write_text("archivo")
+    script = Path(__file__).resolve().parents[1] / "main.py"
+    command = [sys.executable, str(script), "path", str(root), "--run"]
+    target = root / "01-informe" / "02.-datos"
+
+    for run in range(2):
+        result = subprocess.run(
+            command, cwd=tmp_path, input="", capture_output=True, text=True, check=True,
+        )
+        assert (target / "copy-of-informe(1).txt").read_text() == "nuevo"
+        assert (target / "copy-of-informe.txt").read_text() == "existente"
+        assert (target / "version-01.02.03.tar.gz").read_text() == "archivo"
+        assert "Recorrido final: 0 archivos y 0 directorios" in result.stderr
+        if run == 1:
+            assert "Recorrido inicial: 0 archivos y 0 directorios" in result.stderr
+            assert " -> " not in result.stderr
+
+
 @pytest.mark.parametrize('run_position', [None, 'before', 'after'])
 def test_path_command_preserves_safety_and_ignores(
     tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch,

@@ -38,7 +38,7 @@ def test_scanner_structure_directories_success(mocker: MockerFixture) -> None:
 
     # Se debió llamar a save_structure_directories
     expected_structure = {
-        "mi-proyecto": {"src": {}}
+        "01.-mi-proyecto": {"src": {}}
     }
     mock_save.assert_called_once_with(structure_path, expected_structure)
 

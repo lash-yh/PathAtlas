@@ -22,7 +22,7 @@ from utils.text_utils import clean_directory_name, clean_file_name, clean_name
     ("a(1).txt", "a(1).txt"),
     (".env", ".env"),
     ("archivo.tar.gz", "archivo.tar.gz"),
-    ("COPY_OF Reporte", "reporte"),
+    ("COPY_OF Reporte", "copy-of-reporte"),
     ("nombre<con>caracteres:invalidos", "nombre-con-caracteres-invalidos"),
 ])
 def test_normalization_preserves_details_and_is_stable(name: str, expected: str) -> None:
@@ -35,9 +35,9 @@ def test_control_characters_are_removed() -> None:
     assert clean_name("Hola\x00Mundo\nFinal") == "hola-mundo-final"
 
 
-def test_directory_numeric_prefixes_are_removed_in_one_pass() -> None:
+def test_directory_numeric_prefixes_are_preserved() -> None:
     cleaned = clean_directory_name(Path("01. 02. C++ y C#"))
-    assert cleaned == "c++-y-c#"
+    assert cleaned == "01.-02.-c++-y-c#"
     assert clean_directory_name(Path(cleaned)) == cleaned
 
 
@@ -76,7 +76,7 @@ def test_invalid_names_are_logged_before_any_rename_and_batch_continues(
     good = tmp_path / "Mi Archivo.TXT"
     empty_file = tmp_path / "---"
     empty_stem = tmp_path / "<<<.TXT"
-    empty_directory = tmp_path / "01."
+    empty_directory = tmp_path / "___"
     for source in (good, empty_file, empty_stem):
         source.write_text("content")
     empty_directory.mkdir()
@@ -121,7 +121,7 @@ def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path)
 def test_files_and_directories_share_destination_reservations(tmp_path: Path) -> None:
     file = tmp_path / "Carpeta"
     file.write_text("content")
-    directory = tmp_path / "01. Carpeta"
+    directory = tmp_path / "Cárpeta"
     directory.mkdir()
     plan = build_rename_plan([file, directory])
     assert plan == [(file, tmp_path / "carpeta"), (directory, tmp_path / "carpeta(1)")]
