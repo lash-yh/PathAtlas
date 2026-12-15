@@ -323,6 +323,11 @@ el nombre. Tampoco conviene resolver
 colisiones durante el recorrido: cambiaría el orden de asignación de sufijos.
 Se mantienen archivos primero y directorios de mayor a menor profundidad.
 
+Los dos benchmarks reproducen la misma secuencia de tokens entre variantes
+para comparar destinos y contenidos. Cada intento sigue llamando al generador
+real, por lo que su coste está incluido; el envoltorio de comparación también
+añade trabajo a todas las variantes.
+
 Para reproducir:
 
 ```bash

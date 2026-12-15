@@ -1,6 +1,7 @@
 """Comparación funcional y cambios de disco entre etapas del prototipo."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -16,12 +17,14 @@ from experiments.batch_names import make_tree, snapshot
 def test_acquisition_reuse_matches_destinations_and_contents(
     tmp_path: Path, mocker: MockerFixture, caplog: pytest.LogCaptureFixture,
     mode: str, dry_run: bool,
+    reset_collision_tokens: Callable[[], None],
 ) -> None:
     reference = tmp_path / "actual"
     candidate = tmp_path / "candidato"
     mocker.patch("builtins.input", return_value="s")
     previews: list[list[str]] = []
     for root, variant in ((reference, "actual"), (candidate, mode)):
+        reset_collision_tokens()
         make_tree(root, 402)
         (root / "limpio.txt").write_text("limpio")
         (root / "---").write_text("invalido")
@@ -43,7 +46,7 @@ def test_acquisition_reuse_matches_destinations_and_contents(
             assert snapshot(root) == before
         else:
             assert (root / "carpeta").read_text() == "archivo"
-            assert (root / "carpeta(1)").is_dir()
+            assert len([path for path in root.glob("carpeta(*)") if path.is_dir()]) == 1
             assert (root / "informe.txt").read_text() == "confirmacion"
     assert snapshot(reference) == snapshot(candidate)
     assert previews[0] == previews[1]
@@ -53,6 +56,7 @@ def test_acquisition_reuse_matches_destinations_and_contents(
 @pytest.mark.parametrize("change", ["destination", "source_link", "source_type", "removed"])
 def test_disk_changes_after_acquisition_still_require_live_validation(
     tmp_path: Path, mocker: MockerFixture, mode: str, change: str,
+    reset_collision_tokens: Callable[[], None],
 ) -> None:
     source = tmp_path / "Informe _.TXT"
     source.mkdir()
@@ -106,9 +110,14 @@ def test_late_destination_is_not_overwritten(
     assert target.read_text() == "ocupante tardio"
 
 
-def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
+def test_acquisition_reuse_reduces_measured_work(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     make_tree(tmp_path, 10)
-    counts = {mode: count_operations(tmp_path, mode, True) for mode in MODES}
+    counts = {}
+    for mode in MODES:
+        reset_collision_tokens()
+        counts[mode] = count_operations(tmp_path, mode, True)
     current, reuse, single = (counts[mode] for mode in MODES)
     assert current["iterdir"] == reuse["iterdir"] == 2 * single["iterdir"]
     for operation in ("clean_file_name", "clean_directory_name"):
@@ -122,6 +131,7 @@ def test_acquisition_reuse_reduces_measured_work(tmp_path: Path) -> None:
 @pytest.mark.parametrize("answer", ["s", "n"])
 def test_reused_name_preserves_loss_confirmation_with_collision(
     tmp_path: Path, mocker: MockerFixture, mode: str, answer: str,
+    reset_collision_tokens: Callable[[], None],
 ) -> None:
     source = tmp_path / "________Informe.TXT"
     source.write_text("original")

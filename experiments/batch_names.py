@@ -11,8 +11,9 @@ import os
 import platform
 import random
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from itertools import batched
 from pathlib import Path
 from statistics import median
@@ -93,6 +94,26 @@ def _measure(operation: Callable[[], object]) -> tuple[float, object]:
     return perf_counter() - start, result
 
 
+@contextmanager
+def _replay_collision_tokens(tokens: list[str]) -> Iterator[None]:
+    """Compara árboles iguales conservando el coste de generar tokens reales."""
+    token_hex = actions.secrets.token_hex
+    index = 0
+
+    def replay(nbytes: int) -> str:
+        nonlocal index
+        generated = token_hex(nbytes)
+        if index == len(tokens):
+            tokens.append(generated)
+        token = tokens[index]
+        index += 1
+        return token
+
+    with patch.object(actions.secrets, "token_hex", replay):
+        yield
+    assert index == len(tokens), "Distinto número de intentos entre variantes"
+
+
 def benchmark(names_count: int, files_count: int, repeats: int) -> dict[str, object]:
     modes = {"actual": None, "lotes_50_secuencial_cache": 0,
              "lotes_50_2_hilos_cache": 2, "lotes_50_4_hilos_cache": 4,
@@ -107,6 +128,7 @@ def benchmark(names_count: int, files_count: int, repeats: int) -> dict[str, obj
         stage: {mode: [] for mode in modes} for stage in ("normalizacion", "flujo_completo")
     }
     expected_tree = None
+    collision_tokens: list[str] = []
     randomizer = random.Random(50)
     for _ in range(repeats):
         order = list(modes.items())
@@ -124,7 +146,10 @@ def benchmark(names_count: int, files_count: int, repeats: int) -> dict[str, obj
                 make_tree(root, files_count)
                 # No se mide creación, borrado ni espera humana; sí escaneo,
                 # creación del pool, normalización, planificación y renombrado.
-                with patch("builtins.input", return_value="s"):
+                with (
+                    patch("builtins.input", return_value="s"),
+                    _replay_collision_tokens(collision_tokens),
+                ):
                     elapsed, _ = _measure(lambda: run_tree(root, workers))
                 timings["flujo_completo"][mode].append(elapsed)
                 result = snapshot(root)
@@ -137,6 +162,7 @@ def benchmark(names_count: int, files_count: int, repeats: int) -> dict[str, obj
         "cpu_count": os.cpu_count(), "gil_enabled": sys._is_gil_enabled(),
         "batch_size": BATCH_SIZE, "names": names_count, "files": files_count,
         "repeats": repeats, "all_outputs_identical": True,
+        "collision_tokens_replayed": True,
         "results": {
             stage: {
                 mode: {"median_seconds": median(samples), "samples_seconds": samples,

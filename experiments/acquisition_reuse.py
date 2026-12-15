@@ -20,7 +20,7 @@ from typing import Any
 from unittest.mock import patch
 
 from core import actions, traversal
-from experiments.batch_names import make_tree, snapshot
+from experiments.batch_names import _replay_collision_tokens, make_tree, snapshot
 from utils.text_utils import clean_directory_name, clean_file_name
 
 MODES = ("actual", "reutilizar_dos_recorridos", "reutilizar_un_recorrido")
@@ -119,6 +119,7 @@ def benchmark(files_count: int, repeats: int) -> dict[str, object]:
     }
     counts: dict[str, dict[str, dict[str, int]]] = {stage: {} for stage in times}
     randomizer = random.Random(17)
+    collision_tokens: list[str] = []
     for stage in times:
         dry_run = stage == "preview"
         reference = None
@@ -138,7 +139,10 @@ def benchmark(files_count: int, repeats: int) -> dict[str, object]:
                     (root / "01. Carpeta").mkdir()
                     (root / "Enlace.TXT").symlink_to("no-existe")
                     before = snapshot(root) if dry_run else None
-                    with patch("builtins.input", return_value="s"):
+                    with (
+                        patch("builtins.input", return_value="s"),
+                        _replay_collision_tokens(collision_tokens),
+                    ):
                         if repetition == 0:
                             counts[stage][mode] = count_operations(root, mode, dry_run)
                         else:
@@ -155,6 +159,7 @@ def benchmark(files_count: int, repeats: int) -> dict[str, object]:
         "python": platform.python_version(), "platform": platform.platform(),
         "files": files_count, "repeats": repeats,
         "all_outputs_identical": True, "operation_counts": counts,
+        "collision_tokens_replayed": True,
         "timings": {
             stage: {
                 mode: {"median_seconds": median(samples), "samples_seconds": samples,
