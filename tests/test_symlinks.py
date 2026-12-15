@@ -1,4 +1,5 @@
 from pathlib import Path
+from collections.abc import Callable
 
 import pytest
 
@@ -51,7 +52,9 @@ def test_directory_link_cycle_is_skipped(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
-def test_broken_collision_links_are_preserved(tmp_path: Path, dry_run: bool) -> None:
+def test_broken_collision_links_are_preserved(
+    tmp_path: Path, dry_run: bool, reset_collision_tokens: Callable[[], None],
+) -> None:
     original = tmp_path / "Hola.TXT"
     original.write_text("content")
     links = [tmp_path / "hola.txt", tmp_path / "hola(1).txt"]
@@ -60,6 +63,7 @@ def test_broken_collision_links_are_preserved(tmp_path: Path, dry_run: bool) -> 
         link.symlink_to(target)
     expected = tmp_path / "hola(2).txt"
     assert resolve_name_path(original) == expected
+    reset_collision_tokens()
     rename_files_and_directories([original], dry_run)
     for link in links:
         assert link.is_symlink()
@@ -72,19 +76,24 @@ def test_broken_collision_links_are_preserved(tmp_path: Path, dry_run: bool) -> 
         assert not original.exists()
 
 
-def test_target_symlink_to_source_is_preserved(tmp_path: Path) -> None:
+def test_target_symlink_to_source_is_preserved(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     original = tmp_path / "Hola.TXT"
     original.write_text("content")
     link = tmp_path / "hola.txt"
     link.symlink_to(original)
     assert resolve_name_path(original) == tmp_path / "hola(1).txt"
+    reset_collision_tokens()
     rename_files_and_directories([original], False)
     assert link.is_symlink()
     assert link.readlink() == original
     assert (tmp_path / "hola(1).txt").read_text() == "content"
 
 
-def test_broken_link_blocks_directory_destination(tmp_path: Path) -> None:
+def test_broken_link_blocks_directory_destination(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     original = tmp_path / "Mi Carpeta"
     original.mkdir()
     (original / "content.txt").write_text("content")

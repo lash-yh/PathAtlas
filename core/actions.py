@@ -1,28 +1,43 @@
 """Resolución de colisiones, orden y ejecución segura de renombrados."""
 
+import errno
 import logging
+import secrets
 from collections.abc import Iterable
-from itertools import count
+from itertools import count, islice
 from pathlib import Path
 
 from utils.text_utils import clean_directory_name, clean_file_name
+
+
+_MAX_NUMBERED_PATH_ATTEMPTS = 50
+_MAX_UNIQUE_PATH_ATTEMPTS = 100
 
 
 def _unique_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
     is_directory: bool = False,
 ) -> Path:
-    """Busca un destino libre en disco y en el plan, respetando enlaces rotos."""
+    """Prueba 50 sufijos numéricos y después hasta 100 tokens aleatorios."""
     reserved = reserved_paths if reserved_paths is not None else set()
     if base_path not in reserved and not (base_path.is_symlink() or base_path.exists()):
         return base_path
     stem = base_path.name if is_directory else base_path.stem
     suffix = "" if is_directory else base_path.suffix
-    for n in count(1):
-        candidate = base_path.parent / f"{stem}({n}){suffix}"
+    for number in islice(count(1), _MAX_NUMBERED_PATH_ATTEMPTS):
+        candidate = base_path.parent / f"{stem}({number}){suffix}"
         if candidate not in reserved and not (candidate.is_symlink() or candidate.exists()):
             return candidate
-    raise RuntimeError("Could not find a unique path")
+    for _ in range(_MAX_UNIQUE_PATH_ATTEMPTS):
+        candidate = base_path.parent / f"{stem}({secrets.token_hex(4)}){suffix}"
+        if candidate not in reserved and not (candidate.is_symlink() or candidate.exists()):
+            return candidate
+    raise FileExistsError(
+        errno.EEXIST,
+        f"Could not find a unique path after {_MAX_NUMBERED_PATH_ATTEMPTS} numbered "
+        f"and {_MAX_UNIQUE_PATH_ATTEMPTS} token attempts",
+        str(base_path),
+    )
 
 
 def resolve_name_path(

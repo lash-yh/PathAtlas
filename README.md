@@ -11,7 +11,7 @@ Desde Python también puedes guardar árboles de directorios en JSON.
 *   **Normalización y renombrado:**
     *   Convierte nombres y extensiones a minúsculas, elimina tildes, unifica espacios y guiones bajos como guiones y conserva signos compatibles como `+`, `#`, `!`, `%` y paréntesis.
     *   Conserva todas las palabras, la numeración inicial y los ceros a la izquierda en archivos y carpetas.
-    *   Gestión automática de colisiones agregando sufijos numéricos (ej: `nombre(1).txt`) para evitar sobrescribir archivos existentes.
+    *   Gestión automática de colisiones: prueba sufijos numéricos desde `nombre(1).txt` hasta `nombre(50).txt` y después tokens aleatorios como `nombre(a1b2c3d4).txt` para evitar sobrescribir archivos existentes.
     *   Procesa primero los archivos y después las carpetas, de mayor a menor profundidad y con orden alfabético dentro de cada nivel.
     *   Omite enlaces simbólicos y carpetas excluidas; solicita confirmación al aplicar un cambio que reduzca el nombre en más de cuatro caracteres.
 *   **Configuración y vista previa:**
@@ -168,14 +168,29 @@ Ejemplos:
 - Carpeta `01_Informe` → `01-informe`.
 - `Versión 01.02.03.TAR.GZ` → `version-01.02.03.tar.gz`.
 - En Linux, `A!.TXT` → `a!.txt` y `A?.TXT` → `a?.txt`.
-- Un sufijo de colisión como `archivo(1).txt` se conserva en ejecuciones posteriores.
+- Los sufijos de colisión como `archivo(1).txt` y `archivo(a1b2c3d4).txt` se conservan en ejecuciones posteriores.
 
 Antes de modificar el lote se validan todos los nombres y se reservan los
 destinos para archivos y directorios. La vista previa y la ejecución usan
-ese mismo procedimiento; con el mismo estado inicial asignan los mismos
-destinos. Los nombres vacíos o inválidos se registran como errores y se
+ese mismo procedimiento. Primero se usa `itertools.count(1)` para probar
+los sufijos `(1)` a `(50)`, en ese orden. Si los 50 están ocupados, se pasa a
+`secrets.token_hex(4)` entre paréntesis, con ocho caracteres hexadecimales y
+un máximo de 100 intentos adicionales. No se prueba el sufijo numérico `(51)`.
+Se comprueba cada candidato en disco y entre los destinos reservados. Si se
+agotan los intentos, se registra el error y se omite el elemento.
+Los tokens pueden variar entre una vista previa y una ejecución posterior;
+dentro de una ejecución se respetan los destinos del plan validado.
+Los nombres vacíos o inválidos se registran como errores y se
 omiten, continuando con los demás elementos. Los enlaces simbólicos se
 omiten como origen y cuentan como destinos ocupados, incluso si están rotos.
+
+El sufijo numérico añade entre 3 y 4 bytes; el hexadecimal añade 10 bytes.
+Por ahora no se recorta el nombre para
+ajustarlo al límite del sistema de archivos; una colisión cerca de ese límite
+puede producir `ENAMETOOLONG`, incluso con caracteres Unicode de varios bytes.
+Para corregirlo se debe reservar el espacio del sufijo y la extensión, y
+recortar solo el nombre base según su tamaño codificado, sin partir caracteres
+Unicode. También habrá que incluir ese recorte en el aviso de pérdida de caracteres.
 
 ### Confirmación por pérdida de caracteres
 

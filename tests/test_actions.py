@@ -1,4 +1,5 @@
 import pytest
+from collections.abc import Callable
 from pathlib import Path
 from pytest_mock import MockerFixture
 
@@ -17,8 +18,10 @@ def test_unique_path_no_collision(mocker: MockerFixture) -> None:
 
     assert _unique_path(path) == path
 
-def test_unique_path_with_collision(mocker: MockerFixture) -> None:
-    # Simular colisiones: documento.txt existe, pero documento(1).txt no
+def test_unique_path_with_collision(
+    mocker: MockerFixture, reset_collision_tokens: Callable[[], None],
+) -> None:
+    # La primera colisión debe resolverse con el sufijo numérico (1).
     path = Path("/tmp/documento.txt")
 
     def mock_exists(self: Path) -> bool:
@@ -93,7 +96,9 @@ def test_rename_dry_run_keeps_original_file(tmp_path: Path) -> None:
     assert not (tmp_path / "mi-archivo.txt").exists()
 
 
-def test_rename_collision_preserves_existing_file(tmp_path: Path) -> None:
+def test_rename_collision_preserves_existing_file(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     original = tmp_path / "Mi Archivo.TXT"
     original.write_text("nuevo")
     existing = tmp_path / "mi-archivo.txt"

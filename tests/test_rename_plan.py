@@ -1,5 +1,6 @@
 import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -41,8 +42,9 @@ def test_directory_numeric_prefixes_are_preserved() -> None:
     assert clean_directory_name(Path(cleaned)) == cleaned
 
 
-def test_preview_and_execution_have_identical_collision_destinations(
+def test_preview_and_execution_have_identical_numbered_destinations(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
+    reset_collision_tokens: Callable[[], None],
 ) -> None:
     sources = [tmp_path / name for name in ("Á.TXT", "A.TXT", "A!.TXT", "A?.TXT", "á.TXT")]
     for index, source in enumerate(sources):
@@ -53,12 +55,14 @@ def test_preview_and_execution_have_identical_collision_destinations(
                       if sys.platform.startswith("linux")
                       else ["a.txt", "a(1).txt", "a!.txt", "a(2).txt", "a(3).txt"])
     assert [target.name for _, target in plan] == expected_names
+    reset_collision_tokens()
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(sources, True)
     preview = [record.getMessage().split(" -> ")[1] for record in caplog.records]
     assert preview == [str(target) for _, target in plan]
     assert all(source.exists() for source in sources)
     caplog.clear()
+    reset_collision_tokens()
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(sources, False)
     actual = [record.getMessage().split(" -> ")[1] for record in caplog.records]
@@ -95,7 +99,9 @@ def test_invalid_names_are_logged_before_any_rename_and_batch_continues(
         assert (tmp_path / "mi-archivo.txt").read_text() == "content"
 
 
-def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path) -> None:
+def test_nested_directory_collisions_are_stable_after_second_run(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     for parent_name in ("Á", "A"):
         parent = tmp_path / parent_name
         parent.mkdir()
@@ -118,13 +124,16 @@ def test_nested_directory_collisions_are_stable_after_second_run(tmp_path: Path)
     assert after == before
 
 
-def test_files_and_directories_share_destination_reservations(tmp_path: Path) -> None:
+def test_files_and_directories_share_destination_reservations(
+    tmp_path: Path, reset_collision_tokens: Callable[[], None],
+) -> None:
     file = tmp_path / "Carpeta"
     file.write_text("content")
     directory = tmp_path / "Cárpeta"
     directory.mkdir()
     plan = build_rename_plan([file, directory])
     assert plan == [(file, tmp_path / "carpeta"), (directory, tmp_path / "carpeta(1)")]
+    reset_collision_tokens()
     rename_files_and_directories([file, directory], False)
     assert (tmp_path / "carpeta").read_text() == "content"
     assert (tmp_path / "carpeta(1)").is_dir()
@@ -162,6 +171,7 @@ def test_question_mark_and_asterisk_are_filtered_outside_linux(mocker: MockerFix
 def test_reported_names_have_normalized_destinations_with_collisions(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
     name: str, normalized: str, dry_run: bool,
+    reset_collision_tokens: Callable[[], None],
 ) -> None:
     source = tmp_path / name
     source.write_text("original")
@@ -172,6 +182,7 @@ def test_reported_names_have_normalized_destinations_with_collisions(
 
     assert candidates == [source]
     assert build_rename_plan(candidates) == [(source, expected)]
+    reset_collision_tokens()
     with caplog.at_level(logging.INFO):
         rename_files_and_directories(candidates, dry_run)
 

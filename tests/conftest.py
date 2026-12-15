@@ -1,7 +1,21 @@
 import pytest
+from collections.abc import Callable
+from itertools import count
 from pathlib import Path
 from unittest.mock import MagicMock
 from pytest_mock import MockerFixture
+
+
+@pytest.fixture
+def reset_collision_tokens(mocker: MockerFixture) -> Callable[[], None]:
+    """Tokens controlados solo en pruebas que comparan planes independientes."""
+    tokens = mocker.patch("core.actions.secrets.token_hex")
+
+    def reset() -> None:
+        tokens.side_effect = (f"{number:08x}" for number in count(1))
+
+    reset()
+    return reset
 
 @pytest.fixture
 def mock_directory_structure(mocker: MockerFixture) -> MagicMock:

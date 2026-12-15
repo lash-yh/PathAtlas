@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -94,7 +95,7 @@ def test_preview_reports_loss_without_prompting_or_changing_files(
 
 
 def test_collision_suffix_does_not_hide_five_character_loss(
-    tmp_path: Path, mocker: MockerFixture,
+    tmp_path: Path, mocker: MockerFixture, reset_collision_tokens: Callable[[], None],
 ) -> None:
     source = tmp_path / "_____Informe"
     source.mkdir()

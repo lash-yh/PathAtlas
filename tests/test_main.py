@@ -62,11 +62,18 @@ def test_cli_second_run_preserves_numbered_tree_and_collision(tmp_path: Path) ->
     command = [sys.executable, str(script), "path", str(root), "--run"]
     target = root / "01-informe" / "02.-datos"
 
+    collision: Path | None = None
     for run in range(2):
         result = subprocess.run(
             command, cwd=tmp_path, input="", capture_output=True, text=True, check=True,
         )
-        assert (target / "copy-of-informe(1).txt").read_text() == "nuevo"
+        matches = list(target.glob("copy-of-informe(*).txt"))
+        assert len(matches) == 1
+        if collision is None:
+            collision = matches[0]
+            assert collision.name == "copy-of-informe(1).txt"
+        assert matches == [collision]
+        assert collision.read_text() == "nuevo"
         assert (target / "copy-of-informe.txt").read_text() == "existente"
         assert (target / "version-01.02.03.tar.gz").read_text() == "archivo"
         assert "Recorrido final: 0 archivos y 0 directorios" in result.stderr
