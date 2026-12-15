@@ -4,13 +4,13 @@ from pathlib import Path
 import pytest
 from pytest_mock import MockerFixture
 
-from core.config_loader import load_config
+from configurations import load_config
 
 
 @pytest.fixture
 def config_path(tmp_path: Path) -> Path:
     path = tmp_path / "config.json"
-    path.write_text('{"mount_point_label": "SSD", "ignore": [".git", "Carpeta Ñ"]}', encoding="utf-8")
+    path.write_text('{"ignore": [".git", "Carpeta Ñ"]}', encoding="utf-8")
     return path
 
 
@@ -19,7 +19,6 @@ def test_load_and_repeated_queries_open_and_parse_once(config_path: Path, mocker
     parsed = mocker.spy(json, "load")
     config = load_config(config_path)
     for _ in range(10):
-        assert config["mount_point_label"] == "SSD"
         assert config["ignore"] == [".git", "Carpeta Ñ"]
         assert config.get("missing") is None
     opened.assert_called_once_with(config_path, 'r', encoding='utf-8')
@@ -29,8 +28,8 @@ def test_load_and_repeated_queries_open_and_parse_once(config_path: Path, mocker
 
 def test_loaded_config_survives_file_changes_and_deletion(config_path: Path) -> None:
     config = load_config(config_path)
-    config_path.write_text('{"mount_point_label": "OTHER", "ignore": []}', encoding="utf-8")
-    assert config["mount_point_label"] == "SSD"
+    config_path.write_text('{"ignore": []}', encoding="utf-8")
+    assert config["ignore"] == [".git", "Carpeta Ñ"]
     config_path.unlink()
     assert config["ignore"] == [".git", "Carpeta Ñ"]
 
@@ -38,25 +37,30 @@ def test_loaded_config_survives_file_changes_and_deletion(config_path: Path) -> 
 def test_explicit_reload_reads_current_file_and_has_no_global_cache(config_path: Path, mocker: MockerFixture) -> None:
     parsed = mocker.spy(json, "load")
     first = load_config(config_path)
-    config_path.write_text('{"mount_point_label": "OTHER", "ignore": []}', encoding="utf-8")
+    config_path.write_text('{"ignore": []}', encoding="utf-8")
     second = load_config(config_path)
-    assert first == {"mount_point_label": "SSD", "ignore": [".git", "Carpeta Ñ"]}
-    assert second == {"mount_point_label": "OTHER", "ignore": []}
+    assert first == {"ignore": [".git", "Carpeta Ñ"]}
+    assert second == {"ignore": []}
     second["ignore"].append("new")
     assert first["ignore"] == [".git", "Carpeta Ñ"]
     assert parsed.call_count == 2
 
 
+def test_previous_import_uses_same_loader() -> None:
+    from core.config_loader import load_config as previous_loader
+
+    assert previous_loader is load_config
+
+
 def test_optional_keys_and_comments(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
     path.write_text('{"_comment": "documentación"}', encoding="utf-8")
-    assert load_config(path) == {"mount_point_label": None, "ignore": []}
+    assert load_config(path) == {"ignore": []}
 
 
 @pytest.mark.parametrize("data", [
     [], None, "text", 123,
     {"ignore": ".git"}, {"ignore": [".git", 123]}, {"ignore": None},
-    {"mount_point_label": 123}, {"mount_point_label": ""}, {"mount_point_label": "  "},
 ])
 def test_invalid_schema_is_rejected(tmp_path: Path, data: object) -> None:
     path = tmp_path / "config.json"
@@ -93,7 +97,7 @@ def test_invalid_utf8_is_rejected(tmp_path: Path) -> None:
 
 
 def test_json_content_is_read_once_then_queries_do_not_read(mocker: MockerFixture) -> None:
-    opened = mocker.mock_open(read_data='{"mount_point_label": "SSD", "ignore": [".git"]}')
+    opened = mocker.mock_open(read_data='{"ignore": [".git"]}')
     mocker.patch.object(Path, "open", opened)
     config = load_config(Path("config.json"))
     opened.assert_called_once_with('r', encoding='utf-8')
@@ -101,5 +105,4 @@ def test_json_content_is_read_once_then_queries_do_not_read(mocker: MockerFixtur
     handle.read.assert_called_once_with()
     for _ in range(10):
         assert config["ignore"] == [".git"]
-        assert config["mount_point_label"] == "SSD"
     handle.read.assert_called_once_with()

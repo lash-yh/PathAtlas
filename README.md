@@ -1,13 +1,10 @@
 # PathAtlas
 
-PathAtlas es una herramienta de línea de comandos para recorrer directorios y
-normalizar los nombres de archivos y carpetas. Permite trabajar sobre una ruta
-específica o localizar una unidad por su punto de montaje. Por defecto muestra
-una vista previa; los renombrados solo se aplican al añadir `--run`.
+PathAtlas recorre el directorio que indiques con `path` y normaliza los nombres
+de sus archivos y carpetas. Por defecto muestra una vista previa. Añade
+`--run` para aplicar los cambios.
 
-El proyecto también incluye funciones de Python para guardar árboles de
-directorios en JSON y consultar estadísticas de archivos. Estas funciones se
-invocan desde código; la CLI se encarga del renombrado.
+Desde Python también puedes guardar árboles de directorios en JSON.
 
 ## Características Principales
 
@@ -23,17 +20,14 @@ invocan desde código; la CLI se encarga del renombrado.
 *   **Funciones disponibles desde Python:**
     *   Construye árboles con diccionarios para directorios y `null` para archivos al serializarlos a JSON.
     *   Guarda las estructuras en un archivo JSON separado de la configuración.
-    *   Consulta tamaño total, cantidad de archivos y fecha de la última modificación de los archivos de un directorio.
 
 ### Configuración Avanzada
 
-La CLI lee `config.json` desde el directorio de trabajo actual, también al usar
-el subcomando `path`. Ejecuta los comandos desde la raíz del repositorio.
-Ejemplo de configuración:
+La CLI lee `config.json` desde el directorio de trabajo actual. Ejecuta los
+comandos desde la raíz del repositorio. El archivo incluye estas exclusiones.
 
 ```json
 {
-    "mount_point_label": "SSD",
     "ignore": [
         ".git",
         "__pycache__",
@@ -44,34 +38,19 @@ Ejemplo de configuración:
 }
 ```
 
-*   **Esquema del JSON**:
-    *   `mount_point_label`: Sufijo del punto de montaje que se buscará cuando no se indique una ruta. El subcomando `path` no requiere esta etiqueta.
-    *   `ignore`: Lista de nombres exactos de carpetas que se omiten junto con todo su contenido durante el renombrado. La comparación distingue mayúsculas y minúsculas; no admite patrones ni rutas completas.
-*   **Gestión de exclusiones**: Añade, por ejemplo, `.venv` o `venv` si hay entornos virtuales dentro de la ruta que vas a procesar. Los archivos y carpetas ocultos no se excluyen automáticamente.
-*   Las claves `_comment_*` del archivo incluido son anotaciones; el cargador ignora las claves adicionales.
-
-### Detección de Dispositivos y Puntos de Montaje (psutil)
-
-`find_ssd_mount_point` (`core/mounts.py`) consulta `psutil.disk_partitions()` y
-devuelve el primer punto de montaje cuya ruta, sin la barra final, termine en
-`mount_point_label`. Por ejemplo, `SSD` coincide con `/media/usuario/SSD`.
-
-La función devuelve un `Path` o `None`. El nombre de la función es histórico:
-no comprueba si el dispositivo es un SSD ni consulta la etiqueta del sistema
-de archivos. Si no encuentra una coincidencia, la CLI registra un error y
-termina sin escanear.
-
-| Parámetro | Tipo | Descripción |
-| :--- | :--- | :--- |
-| `label_ssd` | `str` | Sufijo del punto de montaje que se busca. |
-| **Retorno** | `Path` / `None` | Un objeto `Path` del punto de montaje si se encuentra, o `None`. |
+La lista `ignore` contiene nombres exactos de carpetas que se omiten junto
+con todo su contenido durante el renombrado. La comparación distingue
+mayúsculas y minúsculas. Los patrones y las rutas completas no se interpretan.
+Añade, por ejemplo, `venv` si hay un entorno virtual con ese nombre dentro de
+la ruta que vas a procesar. El renombrado omite los nombres que empiezan por
+punto. El cargador ignora las claves adicionales, como `_comment_ignore`.
 
 ## Arquitectura y Entorno
 
 *   **Python >= 3.13** y **`uv`** para gestionar el entorno y las dependencias.
-*   **Dependencias declaradas en `pyproject.toml`:** `magic-python>=0.4.0`, `psutil>=7.2.2` y `pytest>=9.0.3`. La enumeración de particiones usa `psutil`; el flujo actual no importa `magic-python`.
+*   Las dependencias declaradas en `pyproject.toml` se fijan en `uv.lock`.
 *   **Desarrollo y pruebas:** el grupo `dev` incluye `pytest` y `pytest-mock`.
-*   **Biblioteca estándar:** `pathlib`, `json`, `unicodedata` y `logging`, entre otros módulos. Las dependencias se fijan en `uv.lock`.
+*   **Biblioteca estándar:** `pathlib`, `json`, `unicodedata` y `logging`, entre otros módulos.
 
 ## Instalación y Uso
 
@@ -95,16 +74,6 @@ termina sin escanear.
     ```bash
     uv run main.py path "/ruta/Mis Archivos" --run
     ```
-
-Para usar la detección del punto de montaje configurado:
-
-```bash
-# Vista previa de la unidad
-uv run main.py
-
-# Aplicar cambios en la unidad configurada
-uv run main.py --run
-```
 
 Comprueba la ruta seleccionada y las exclusiones antes de aplicar cambios.
 La ejecución vuelve a escanear y calcular los destinos; la vista previa no
@@ -135,19 +104,18 @@ uv run main.py path --help
 | Módulo | Responsabilidad |
 | :--- | :--- |
 | `main.py` | Argumentos de la CLI, logging y coordinación del renombrado. |
-| `core/config_loader.py` | Carga única y validación de la configuración JSON. |
-| `core/mounts.py` | Detección del punto de montaje configurado. |
+| `configurations/__init__.py` | API interna que expone `Config` y `load_config`. |
+| `configurations/manager.py` | Lectura de la configuración JSON. |
+| `configurations/validator.py` | Esquema y validación de las exclusiones. |
 | `core/traversal.py` | Recorrido recursivo, exclusiones, selección de nombres y construcción del árbol. |
 | `core/actions.py` | Orden de renombrado, resolución de colisiones y ejecución o vista previa. |
 | `core/scanner.py` | Coordinación del escaneo de estructuras. |
 | `core/structure_storage.py` | Lectura y guardado de estructuras en JSON. |
 | `utils/text_utils.py` | Normalización de nombres. |
-| `utils/file_metadata.py` | Consulta de tamaño, cantidad de archivos y última modificación. |
-| `utils/formatting.py` | Formato de tamaños y fechas. |
 
 Las pruebas se agrupan por módulo en `tests/`. El renombrado procesa primero los
 archivos y después las carpetas, de mayor a menor profundidad. La vista previa
-es el modo predeterminado; `uv run main.py --run` aplica los cambios.
+es el modo predeterminado. Añade `--run` para aplicar los cambios.
 
 Ejecuta toda la suite con `uv run pytest`.
 
@@ -168,21 +136,11 @@ modos.
 
 ### Trabajar sobre una ruta específica
 
-El subcomando `path` permite indicar un directorio sin depender de la detección
-de la unidad. Acepta rutas absolutas, relativas y `~`; la ruta debe existir y ser un
-directorio. Las exclusiones de `config.json` también se aplican a este modo.
-
-```bash
-# Vista previa
-uv run main.py path "/ruta/Mis Archivos"
-
-# Aplicar los renombrados
-uv run main.py path "/ruta/Mis Archivos" --run
-```
-
-Se procesan los archivos y subdirectorios dentro de la ruta indicada; el
-directorio raíz conserva su nombre. Sin subcomando, `uv run main.py` sigue
-buscando el punto de montaje configurado.
+El subcomando `path` requiere un directorio existente. Acepta rutas absolutas,
+relativas y `~`. El directorio raíz conserva su nombre. Si se omite el
+subcomando o se pasa una ruta vacía o inválida, la CLI termina con código 2
+antes de leer la configuración o recorrer archivos. `--run` se puede colocar
+antes de `path` o después de la ruta.
 
 ### Normalización y validación de renombrados
 
@@ -233,18 +191,14 @@ mantienen la longitud.
 
 ### Carga de configuración
 
-`main()` carga y valida `config.json` una sola vez mediante `load_config()`.
-Las consultas de `ignore` y `mount_point_label` usan el resultado en memoria;
-los recorridos reciben las exclusiones directamente, sin abrir el JSON.
-Cambiar el archivo durante el proceso no modifica la configuración de ese lote.
-Cada nueva ejecución vuelve a cargar el archivo, sin estado global compartido.
+`main()` usa `configurations.load_config()` para cargar y validar `config.json`
+una sola vez por ejecución. Los recorridos reciben las exclusiones en memoria.
+Cada nueva ejecución vuelve a leer el archivo.
 
-El JSON debe ser un objeto; `ignore` debe ser una lista de strings y
-`mount_point_label`, si se proporciona, un string no vacío o `null`.
-Si falta `ignore`, se usa una lista vacía. La etiqueta solo es obligatoria
-para detectar una unidad; el subcomando `path` no la necesita. Si el archivo
-falta, no puede leerse o es inválido, la CLI registra el error y termina
-con código 2 antes de escanear o renombrar.
+El JSON debe ser un objeto. Si incluye `ignore`, su valor debe ser una lista
+de cadenas. Si se omite la clave, se usa una lista vacía. Si el archivo falta,
+no puede leerse o es inválido, la CLI registra el error y termina con código 2
+antes de escanear o renombrar.
 
 ### Generar una estructura JSON desde Python
 
@@ -253,7 +207,7 @@ carga las exclusiones y llama al escáner con una ruta de salida explícita:
 
 ```python
 from pathlib import Path
-from core.config_loader import load_config
+from configurations import load_config
 from core.scanner import scanner_structure_directories
 
 config = load_config(Path("config.json"))
@@ -272,11 +226,6 @@ de primer nivel con la estructura nueva. Una raíz con la misma clave se
 reemplaza; las otras se conservan. Si el JSON existente está mal formado,
 el guardado termina sin sobrescribirlo. Sin `structure_path`, el escáner
 recorre el árbol pero no escribe una instantánea.
-
-Las estadísticas se consultan por separado con
-`utils.file_metadata.get_directory_stats(Path("/ruta"))`, que devuelve
-`total_size`, `file_count` y `last_modified`. Esa función no recibe la lista
-de exclusiones y no forma parte de la salida de la CLI.
 
 ## Experimentos de rendimiento
 

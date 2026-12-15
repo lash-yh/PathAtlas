@@ -2,15 +2,15 @@
 
 ## Project Structure & Module Organization
 
-`main.py` provides the command-line entry point for scanning a configured drive and renaming files and directories. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering; `core/config_loader.py` loads cached JSON configuration and builds directory trees; `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names, while `utils/helpers.py` provides file metadata helpers. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
+`main.py` coordinates renames under an explicitly supplied directory. `configurations/` loads and validates JSON exclusions. `core/actions.py` handles filesystem operations, collision resolution, and rename ordering. `core/traversal.py` walks directories and builds directory trees. `core/scanner.py` coordinates tree snapshots. `utils/text_utils.py` normalizes names. Tests reside in `tests/`, with shared fixtures in `tests/conftest.py`. Dependencies are declared in `pyproject.toml` and locked in `uv.lock`. There is no separate asset directory.
 
 ## Build, Test, and Development Commands
 
 Use Python 3.13 or newer and run commands from the repository root:
 
 - `uv sync`: install runtime and development dependencies into `.venv`.
-- `uv run main.py`: preview renames using the default dry-run mode.
-- `uv run main.py --run`: apply renames to the configured drive after reviewing the preview.
+- Run `uv run main.py path "/path/to/directory"` to preview renames.
+- Run `uv run main.py path "/path/to/directory" --run` to apply reviewed renames.
 - `uv run pytest`: run the complete test suite.
 - `uv run pytest tests/test_actions.py`: run filesystem action tests only.
 
@@ -22,7 +22,7 @@ Use four-space indentation, `snake_case` for functions and variables, and upperc
 
 ## Testing Guidelines
 
-Tests use pytest and pytest-mock. Name files `test_<module>.py` and functions `test_<behavior>`. Mock disk enumeration and filesystem operations, or use pytest's `tmp_path` fixture for isolated files. Cover name normalization, collisions, ignore lists, configuration handling, and deepest-first ordering when changing those behaviors. No numeric coverage threshold is configured. Run the full suite before submitting.
+Tests use pytest and pytest-mock. Name files `test_<module>.py` and functions `test_<behavior>`. Mock filesystem operations, or use pytest's `tmp_path` fixture for isolated files. Cover name normalization, collisions, ignore lists, configuration handling, and deepest-first ordering when changing those behaviors. No numeric coverage threshold is configured. Run the full suite before submitting.
 
 ## Commit & Pull Request Guidelines
 
@@ -30,4 +30,4 @@ History includes short `fix:` and `feat:` subjects alongside plain descriptive m
 
 ## Configuration & Filesystem Safety
 
-`config.json` controls `mount_point_label` and ignored directory names. Verify the selected mount point before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.
+`config.json` controls ignored directory names. Verify the selected directory before using `--run`. Preserve collision avoidance, dry-run behavior, and child-before-parent ordering. Keep tests isolated from actual mounted drives and exclude generated caches and virtual environments from commits.

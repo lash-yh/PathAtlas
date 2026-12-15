@@ -218,7 +218,7 @@ def test_traversal_skips_clean_names_and_ignored_subtrees(tmp_path: Path) -> Non
 
 
 def test_traversal_uses_loaded_exclusions_without_file_reads(tmp_path: Path, mocker: MockerFixture) -> None:
-    from core.config_loader import load_config
+    from configurations import load_config
     path = tmp_path / "config.json"
     path.write_text('{"ignore": ["Ignorada"]}')
     selected = tmp_path / "selected"
