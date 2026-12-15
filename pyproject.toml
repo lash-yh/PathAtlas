@@ -1,5 +1,5 @@
 [project]
-name = "rename-files"
+name = "PathAtlas"
 version = "0.6.0"
 description = "Normalize file and directory names safely on Linux"
 classifiers = ["Operating System :: POSIX :: Linux"]
