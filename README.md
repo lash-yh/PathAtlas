@@ -6,6 +6,14 @@ de sus archivos y carpetas. Por defecto muestra una vista previa. Añade
 
 Desde Python también puedes guardar árboles de directorios en JSON.
 
+## Licencia y código de terceros
+
+PathAtlas se distribuye bajo [licencia MIT](LICENSE). El módulo `validation`
+contiene código adaptado de [pathvalidate](https://github.com/thombashi/pathvalidate),
+de Tsuyoshi Hombashi, también bajo licencia MIT. Su procedencia y adaptaciones
+se documentan en [validation/README.md](validation/README.md), y su aviso de
+copyright y licencia original se conservan en [validation/LICENSE](validation/LICENSE).
+
 ## Características Principales
 
 *   **Normalización y renombrado:**
