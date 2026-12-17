@@ -4,6 +4,7 @@ import os.path
 import re
 import warnings
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path, PurePath
 from re import Pattern
 from typing import Final, Optional
@@ -32,6 +33,12 @@ _RE_INVALID_PATH: Final = re.compile(f"[{re.escape(BaseFile._INVALID_PATH_CHARS)
 
 
 class FilePathSanitizer(AbstractSanitizer):
+    __slots__ = ('_sanitize_regexp', '__fname_sanitizer', '__normalize')
+
+    # Incluir los colaboradores propios al copiar o serializar una instancia.
+    __getstate__ = object.__getstate__
+    __setstate__ = AbstractSanitizer._restore_state
+
     def __init__(
         self,
         max_len: int = -1,
@@ -66,17 +73,20 @@ class FilePathSanitizer(AbstractSanitizer):
             validate_after_sanitize=validate_after_sanitize,
         )
 
-        self._sanitize_regexp = self._get_sanitize_regexp()
-        self.__fname_sanitizer = FileNameSanitizer(
-            # max_len=self.max_len,
-            fs_encoding=fs_encoding,
-            null_value_handler=null_value_handler,
-            reserved_name_handler=reserved_name_handler,
-            additional_reserved_names=additional_reserved_names,
-            # platform=self.platform,
-            validate_after_sanitize=validate_after_sanitize,
-        )
-        self.__normalize = normalize
+        # self._sanitize_regexp = self._get_sanitize_regexp()
+        object.__setattr__(self, '_sanitize_regexp', self._get_sanitize_regexp())
+        # self.__fname_sanitizer = FileNameSanitizer(
+            # # max_len=self.max_len,
+            # fs_encoding=fs_encoding,
+            # null_value_handler=null_value_handler,
+            # reserved_name_handler=reserved_name_handler,
+            # additional_reserved_names=additional_reserved_names,
+            # # platform=self.platform,
+            # validate_after_sanitize=validate_after_sanitize,
+        # )
+        object.__setattr__(self, '_FilePathSanitizer__fname_sanitizer', FileNameSanitizer(fs_encoding=fs_encoding, null_value_handler=null_value_handler, reserved_name_handler=reserved_name_handler, additional_reserved_names=additional_reserved_names, validate_after_sanitize=validate_after_sanitize))
+        # self.__normalize = normalize
+        object.__setattr__(self, '_FilePathSanitizer__normalize', normalize)
 
         # if self._is_windows(include_universal=True):
         #     self.__split_drive = ntpath.splitdrive
@@ -210,7 +220,10 @@ class FilePathSanitizer(AbstractSanitizer):
         return "/"
 
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False, init=False)
 class FilePathValidator(BaseValidator):
+    __fname_validator: FileNameValidator = field(init=False)
+
     # _RE_NTFS_RESERVED: Final = re.compile(
         # "|".join(f"^/{re.escape(pattern)}$" for pattern in _NTFS_RESERVED_FILE_NAMES),
         # re.IGNORECASE,
@@ -233,36 +246,69 @@ class FilePathValidator(BaseValidator):
 #
         # return common_keywords
 
+    # @property
+    # def reserved_keywords(self) -> tuple[str, ...]:
+        # return super().reserved_keywords
+
     @property
     def reserved_keywords(self) -> tuple[str, ...]:
-        return super().reserved_keywords
+        return self._additional_reserved_names
+
+    # def __init__(
+        # self,
+        # min_len: int = DEFAULT_MIN_LEN,
+        # max_len: int = -1,
+        # fs_encoding: Optional[str] = None,
+        # # platform: Optional[PlatformType] = None,
+        # check_reserved: bool = True,
+        # additional_reserved_names: Optional[Sequence[str]] = None,
+    # ) -> None:
+        # super().__init__(
+            # min_len=min_len,
+            # max_len=max_len,
+            # fs_encoding=fs_encoding,
+            # check_reserved=check_reserved,
+            # additional_reserved_names=additional_reserved_names,
+            # # platform=platform,
+        # )
+#
+        # self.__fname_validator = FileNameValidator(
+            # # min_len=min_len,
+            # # max_len=self.max_len,
+            # fs_encoding=fs_encoding,
+            # check_reserved=check_reserved,
+            # additional_reserved_names=additional_reserved_names,
+            # # platform=platform,
+        # )
 
     def __init__(
         self,
         min_len: int = DEFAULT_MIN_LEN,
         max_len: int = -1,
         fs_encoding: Optional[str] = None,
-        # platform: Optional[PlatformType] = None,
         check_reserved: bool = True,
         additional_reserved_names: Optional[Sequence[str]] = None,
     ) -> None:
-        super().__init__(
-            min_len=min_len,
-            max_len=max_len,
-            fs_encoding=fs_encoding,
-            check_reserved=check_reserved,
-            additional_reserved_names=additional_reserved_names,
-            # platform=platform,
+        FilePathValidator.__post_init__(
+            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names
         )
 
-        self.__fname_validator = FileNameValidator(
-            # min_len=min_len,
-            # max_len=self.max_len,
-            fs_encoding=fs_encoding,
-            check_reserved=check_reserved,
-            additional_reserved_names=additional_reserved_names,
-            # platform=platform,
+    def __post_init__(
+        self,
+        min_len: int,
+        max_len: int,
+        fs_encoding: Optional[str],
+        check_reserved: bool,
+        additional_reserved_names: Optional[Sequence[str]],
+    ) -> None:
+        BaseValidator.__init__(
+            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names
         )
+        object.__setattr__(self, "_FilePathValidator__fname_validator", FileNameValidator(
+            fs_encoding=self._fs_encoding,
+            check_reserved=check_reserved,
+            additional_reserved_names=self._additional_reserved_names,
+        ))
 
         # if self._is_windows(include_universal=True):
             # self.__split_drive = ntpath.splitdrive

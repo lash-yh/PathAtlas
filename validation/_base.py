@@ -3,6 +3,8 @@ import re
 import sys
 # import os
 from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import ClassVar
 from typing import Optional, Final
 from pathlib import Path
 
@@ -14,9 +16,18 @@ from .error import ReservedNameError, ValidationError
 from .handler import NullValueHandler, ReservedNameHandler, ValidationErrorHandler
 
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False, init=False)
 class BaseFile:
-    _INVALID_PATH_CHARS: Final[str] = "".join(unprintable_ascii_chars)
-    _INVALID_FILENAME_CHARS: Final[str] = _INVALID_PATH_CHARS + "/"
+    _max_len: int = field(init=False)
+    _fs_encoding: str = field(init=False)
+    _additional_reserved_names: tuple[str, ...] = field(init=False)
+
+    # _INVALID_PATH_CHARS: Final[str] = "".join(unprintable_ascii_chars)
+
+    _INVALID_PATH_CHARS: ClassVar[str] = "".join(unprintable_ascii_chars)
+    # _INVALID_FILENAME_CHARS: Final[str] = _INVALID_PATH_CHARS + "/"
+
+    _INVALID_FILENAME_CHARS: ClassVar[str] = _INVALID_PATH_CHARS + "/"
     # _INVALID_WIN_PATH_CHARS: Final[str] = _INVALID_PATH_CHARS + ':*?"<>|\t\n\r\x0b\x0c'
 
     # Posiblemente precindible
@@ -36,34 +47,60 @@ class BaseFile:
     def max_len(self) -> int:
         return self._max_len
 
+    # def __init__(
+            # self,
+        # max_len: int,
+        # fs_encoding: Optional[str],
+        # additional_reserved_names: Optional[Sequence[str]] = None,
+        # platform_max_len: Optional[int] = None,
+        # # platform: Optional[PlatformType] = None,
+    # ) -> None:
+#
+        # if additional_reserved_names is None:
+            # additional_reserved_names = tuple()
+        # self._additional_reserved_names = tuple(n.upper() for n in additional_reserved_names)
+#
+        # # self.__platform = normalize_platform(platform)
+#
+        # if platform_max_len is None:
+            # platform_max_len = self._get_platform_max_len()
+        # if max_len <=0:
+            # self._max_len = platform_max_len
+        # else:
+            # self._max_len = max_len
+#
+        # self._max_len = min(self._max_len, platform_max_len)
+#
+        # if fs_encoding:
+            # self._fs_encoding = fs_encoding
+        # else:
+            # self._fs_encoding = sys.getfilesystemencoding()
+
     def __init__(
-            self,
+        self,
         max_len: int,
         fs_encoding: Optional[str],
         additional_reserved_names: Optional[Sequence[str]] = None,
         platform_max_len: Optional[int] = None,
-        # platform: Optional[PlatformType] = None,
     ) -> None:
+        # init=False conserva la API; la preparación se invoca explícitamente.
+        BaseFile.__post_init__(
+            self, max_len, fs_encoding, additional_reserved_names, platform_max_len
+        )
 
-        if additional_reserved_names is None:
-            additional_reserved_names = tuple()
-        self._additional_reserved_names = tuple(n.upper() for n in additional_reserved_names)
-
-        # self.__platform = normalize_platform(platform)
-
-        if platform_max_len is None:
-            platform_max_len = self._get_platform_max_len()
-        if max_len <=0:
-            self._max_len = platform_max_len
-        else:
-            self._max_len = max_len
-
-        self._max_len = min(self._max_len, platform_max_len)
-
-        if fs_encoding:
-            self._fs_encoding = fs_encoding
-        else:
-            self._fs_encoding = sys.getfilesystemencoding()
+    def __post_init__(
+        self,
+        max_len: int,
+        fs_encoding: Optional[str],
+        additional_reserved_names: Optional[Sequence[str]],
+        platform_max_len: Optional[int],
+    ) -> None:
+        names = () if additional_reserved_names is None else additional_reserved_names
+        object.__setattr__(self, "_additional_reserved_names", tuple(n.upper() for n in names))
+        limit = self._get_platform_max_len() if platform_max_len is None else platform_max_len
+        effective_max_len = limit if max_len <= 0 else min(max_len, limit)
+        object.__setattr__(self, "_max_len", effective_max_len)
+        object.__setattr__(self, "_fs_encoding", fs_encoding or sys.getfilesystemencoding())
 
 
     # def _is_posix(self) -> bool:
@@ -93,6 +130,27 @@ class BaseFile:
         return 4096
 
 class AbstractValidator(BaseFile, metaclass=abc.ABCMeta):
+    __slots__ = ("_check_reserved",)
+
+    # def __init__(
+        # self,
+        # max_len: int,
+        # fs_encoding: Optional[str],
+        # check_reserved: bool,
+        # additional_reserved_names: Optional[Sequence[str]] = None,
+        # platform_max_len: Optional[int] = None,
+        # # platform: Optional[PlatformType] = None,
+    # ) -> None:
+        # self._check_reserved = check_reserved
+#
+        # super().__init__(
+            # max_len,
+            # fs_encoding,
+            # additional_reserved_names=additional_reserved_names,
+            # platform_max_len=platform_max_len,
+            # #platform=platform,
+        # )
+
     def __init__(
         self,
         max_len: int,
@@ -100,16 +158,10 @@ class AbstractValidator(BaseFile, metaclass=abc.ABCMeta):
         check_reserved: bool,
         additional_reserved_names: Optional[Sequence[str]] = None,
         platform_max_len: Optional[int] = None,
-        # platform: Optional[PlatformType] = None,
     ) -> None:
-        self._check_reserved = check_reserved
-
-        super().__init__(
-            max_len,
-            fs_encoding,
-            additional_reserved_names=additional_reserved_names,
-            platform_max_len=platform_max_len,
-            #platform=platform,
+        object.__setattr__(self, "_check_reserved", check_reserved)
+        BaseFile.__init__(
+            self, max_len, fs_encoding, additional_reserved_names, platform_max_len
         )
 
     @property
@@ -133,49 +185,139 @@ class AbstractValidator(BaseFile, metaclass=abc.ABCMeta):
     # def _is_reserved_keyword(self, value: str) -> bool:
     #     return value.upper() in self.reserved_keywords
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False, init=False)
 class AbstractSanitizer(BaseFile, metaclass=abc.ABCMeta):
+    _validator: AbstractValidator = field(init=False)
+    _null_value_handler: ValidationErrorHandler = field(init=False)
+    _reserved_name_handler: ValidationErrorHandler = field(init=False)
+    _validate_after_sanitize: bool = field(init=False)
+
+    # def __init__(
+            # self,
+            # validator: AbstractValidator,
+            # max_len: int,
+            # fs_encoding: Optional[str],
+            # validate_after_sanitize: bool,
+            # null_value_handler: Optional[ValidationErrorHandler] = None,
+            # reserved_name_handler: Optional[ValidationErrorHandler] = None,
+            # additional_reserved_names: Optional[Sequence[str]] = None,
+            # platform_max_len: Optional[int] = None,
+            # # platform: Optional[PlatformType] = None,
+    # ) -> None:
+        # super().__init__(
+            # max_len=max_len,
+            # fs_encoding=fs_encoding,
+            # additional_reserved_names=additional_reserved_names,
+            # platform_max_len=platform_max_len,
+            # # platform=platform,
+        # )
+#
+        # if null_value_handler is None:
+            # null_value_handler = NullValueHandler.return_null_string
+        # self._null_value_handler = null_value_handler
+#
+        # if reserved_name_handler is None:
+            # reserved_name_handler = ReservedNameHandler.add_trailing_underscore
+#
+        # self._reserved_name_handler = reserved_name_handler
+        # self._validate_after_sanitize = validate_after_sanitize
+        # self._validator = validator
+
     def __init__(
-            self,
-            validator: AbstractValidator,
-            max_len: int,
-            fs_encoding: Optional[str],
-            validate_after_sanitize: bool,
-            null_value_handler: Optional[ValidationErrorHandler] = None,
-            reserved_name_handler: Optional[ValidationErrorHandler] = None,
-            additional_reserved_names: Optional[Sequence[str]] = None,
-            platform_max_len: Optional[int] = None,
-            # platform: Optional[PlatformType] = None,
+        self,
+        validator: AbstractValidator,
+        max_len: int,
+        fs_encoding: Optional[str],
+        validate_after_sanitize: bool,
+        null_value_handler: Optional[ValidationErrorHandler] = None,
+        reserved_name_handler: Optional[ValidationErrorHandler] = None,
+        additional_reserved_names: Optional[Sequence[str]] = None,
+        platform_max_len: Optional[int] = None,
     ) -> None:
-        super().__init__(
-            max_len=max_len,
-            fs_encoding=fs_encoding,
-            additional_reserved_names=additional_reserved_names,
-            platform_max_len=platform_max_len,
-            # platform=platform,
+        AbstractSanitizer.__post_init__(
+            self, validator, max_len, fs_encoding, validate_after_sanitize,
+            null_value_handler, reserved_name_handler, additional_reserved_names,
+            platform_max_len,
         )
 
+    def __post_init__(
+        self,
+        validator: AbstractValidator,
+        max_len: int,
+        fs_encoding: Optional[str],
+        validate_after_sanitize: bool,
+        null_value_handler: Optional[ValidationErrorHandler],
+        reserved_name_handler: Optional[ValidationErrorHandler],
+        additional_reserved_names: Optional[Sequence[str]],
+        platform_max_len: Optional[int],
+    ) -> None:
+        BaseFile.__init__(
+            self, max_len, fs_encoding, additional_reserved_names, platform_max_len
+        )
         if null_value_handler is None:
             null_value_handler = NullValueHandler.return_null_string
-        self._null_value_handler = null_value_handler
-
         if reserved_name_handler is None:
             reserved_name_handler = ReservedNameHandler.add_trailing_underscore
+        object.__setattr__(self, "_null_value_handler", null_value_handler)
+        object.__setattr__(self, "_reserved_name_handler", reserved_name_handler)
+        object.__setattr__(self, "_validate_after_sanitize", validate_after_sanitize)
+        object.__setattr__(self, "_validator", validator)
 
-        self._reserved_name_handler = reserved_name_handler
-        self._validate_after_sanitize = validate_after_sanitize
-        self._validator = validator
+    def _restore_state(
+        self, state: tuple[dict[str, object] | None, dict[str, object]],
+    ) -> None:
+        """Restaura también los slots añadidos por sanitizadores no dataclass."""
+        instance_state, slot_state = state
+        if instance_state is not None:
+            vars(self).update(instance_state)
+        for name, value in slot_state.items():
+            object.__setattr__(self, name, value)
 
     @abc.abstractmethod
     def sanitize(self, value: PathType, replacement_text: str = "") -> PathType:  # pragma: no cover
         pass
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False, init=False)
 class BaseValidator(AbstractValidator):
-    __RE_ROOT_NAME: Final = re.compile(r"([^\.]+)")
-    __RE_REPEAD_DOT: Final = re.compile(r"^\.{3,}")
+    _min_len: int = field(init=False)
+    _check_reserved: bool = field(init=False)
+
+    # __RE_ROOT_NAME: Final = re.compile(r"([^\.]+)")
+
+    __RE_ROOT_NAME: ClassVar[re.Pattern[str]] = re.compile(r"([^\.]+)")
+    # __RE_REPEAD_DOT: Final = re.compile(r"^\.{3,}")
+
+    __RE_REPEAD_DOT: ClassVar[re.Pattern[str]] = re.compile(r"^\.{3,}")
 
     @property
     def min_len(self) -> int:
         return self._min_len
+
+    # def __init__(
+        # self,
+        # min_len: int,
+        # max_len: int,
+        # fs_encoding: Optional[str],
+        # check_reserved: bool,
+        # additional_reserved_names: Optional[Sequence[str]] = None,
+        # platform_max_len: Optional[int] = None,
+        # # platform: Optional[PlatformType] = None,
+    # )-> None:
+        # if min_len <= 0:
+            # min_len = DEFAULT_MIN_LEN
+        # self._min_len = max(min_len, 1)
+#
+#
+        # super().__init__(
+            # max_len=max_len,
+            # fs_encoding=fs_encoding,
+            # check_reserved=check_reserved,
+            # additional_reserved_names=additional_reserved_names,
+            # platform_max_len=platform_max_len,
+            # # platform=platform,
+        # )
+#
+        # self._validate_max_len()
 
     def __init__(
         self,
@@ -185,22 +327,27 @@ class BaseValidator(AbstractValidator):
         check_reserved: bool,
         additional_reserved_names: Optional[Sequence[str]] = None,
         platform_max_len: Optional[int] = None,
-        # platform: Optional[PlatformType] = None,
-    )-> None:
-        if min_len <= 0:
-            min_len = DEFAULT_MIN_LEN
-        self._min_len = max(min_len, 1)
-
-
-        super().__init__(
-            max_len=max_len,
-            fs_encoding=fs_encoding,
-            check_reserved=check_reserved,
-            additional_reserved_names=additional_reserved_names,
-            platform_max_len=platform_max_len,
-            # platform=platform,
+    ) -> None:
+        BaseValidator.__post_init__(
+            self, min_len, max_len, fs_encoding, check_reserved,
+            additional_reserved_names, platform_max_len,
         )
 
+    def __post_init__(
+        self,
+        min_len: int,
+        max_len: int,
+        fs_encoding: Optional[str],
+        check_reserved: bool,
+        additional_reserved_names: Optional[Sequence[str]],
+        platform_max_len: Optional[int],
+    ) -> None:
+        effective_min_len = DEFAULT_MIN_LEN if min_len <= 0 else max(min_len, 1)
+        object.__setattr__(self, "_min_len", effective_min_len)
+        AbstractValidator.__init__(
+            self, max_len, fs_encoding, check_reserved,
+            additional_reserved_names, platform_max_len,
+        )
         self._validate_max_len()
 
     # Windows reserved keywords

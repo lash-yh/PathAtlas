@@ -23,6 +23,12 @@ _RE_INVALID_FILENAME: Final = re.compile(
 
 
 class FileNameSanitizer(AbstractSanitizer):
+    __slots__ = ('_sanitize_regexp',)
+
+    # El estado generado para la base dataclass no incluye los slots de esta clase.
+    __getstate__ = object.__getstate__
+    __setstate__ = AbstractSanitizer._restore_state
+
     def __init__(
         self,
         max_len: int = _DEFAULT_MAX_FILENAME_LEN,
@@ -57,7 +63,8 @@ class FileNameSanitizer(AbstractSanitizer):
             validator=fname_validator,
         )
 
-        self._sanitize_regexp = self._get_sanitize_regexp()
+        # self._sanitize_regexp = self._get_sanitize_regexp()
+        object.__setattr__(self, '_sanitize_regexp', self._get_sanitize_regexp())
 
     # def sanitize(self, value: PathType, replacement_text: str = "") -> PathType:
         # try:
@@ -172,6 +179,8 @@ class FileNameSanitizer(AbstractSanitizer):
 
 
 class FileNameValidator(BaseValidator):
+    __slots__ = ()
+
     # _WINDOWS_RESERVED_FILE_NAMES: Final = (
         # ("CON", "PRN", "AUX", "CLOCK$", "NUL")
         # + tuple(f"{name:s}{num:d}" for name, num in itertools.product(("COM", "LPT"), range(0, 10)))
