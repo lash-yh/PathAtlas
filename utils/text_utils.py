@@ -2,7 +2,6 @@ import unicodedata as udd
 import re
 import sys
 from pathlib import Path
-from pathvalidate import sanitize_filename
 
 
 _INVALID_CHARACTERS = frozenset('<>:"/\\|?*')

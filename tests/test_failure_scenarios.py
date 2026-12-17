@@ -165,7 +165,8 @@ def test_cli_returns_failure_when_a_requested_rename_is_invalid(tmp_path: Path) 
     assert result.returncode != 0, result.stderr
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="pathvalidate se importa en producción pero solo es dependencia dev")
+# La dependencia ya se retiró; conservar activa la comprobación de importación.
+# @pytest.mark.xfail(strict=True, raises=AssertionError, reason="pathvalidate se importa en producción pero solo es dependencia dev")
 def test_runtime_import_works_with_only_declared_runtime_dependencies() -> None:
     root = Path(__file__).resolve().parents[1]
     # -S excluye site-packages: actualmente no hay dependencias de ejecución.
