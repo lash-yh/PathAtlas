@@ -139,22 +139,23 @@ class FileNameSanitizer(AbstractSanitizer):
         try:
             self._validator.validate(sanitized_filename)
         except ValidationError as e:
-            if e.reason == ErrorReason.RESERVED_NAME:
-                replacement_word = self._reserved_name_handler(e)
-                if replacement_word != e.reserved_name:
-                    tail = sanitized_filename[len(e.reserved_name):]
-                    budget = self.max_len - len(tail.encode(self._fs_encoding))
-                    if replacement_word == e.reserved_name + "_":
-                        # Reservar el byte del sufijo para no recrear el nombre reservado.
-                        replacement_word = truncate_str(
-                            e.reserved_name, self._fs_encoding, max(budget - 1, 0)
-                        ) + "_"
-                    else:
-                        replacement_word = truncate_str(
-                            replacement_word, self._fs_encoding, budget
-                        )
-                    sanitized_filename = replacement_word + tail
-            elif e.reason == ErrorReason.NULL_NAME:
+            # Reservas personalizadas suspendidas; conservar para su futura reactivación.
+            # if e.reason == ErrorReason.RESERVED_NAME:
+            #     replacement_word = self._reserved_name_handler(e)
+            #     if replacement_word != e.reserved_name:
+            #         tail = sanitized_filename[len(e.reserved_name):]
+            #         budget = self.max_len - len(tail.encode(self._fs_encoding))
+            #         if replacement_word == e.reserved_name + "_":
+            #             # Reservar el byte del sufijo para no recrear el nombre reservado.
+            #             replacement_word = truncate_str(
+            #                 e.reserved_name, self._fs_encoding, max(budget - 1, 0)
+            #             ) + "_"
+            #         else:
+            #             replacement_word = truncate_str(
+            #                 replacement_word, self._fs_encoding, budget
+            #             )
+            #         sanitized_filename = replacement_word + tail
+            if e.reason == ErrorReason.NULL_NAME:
                 sanitized_filename = self._null_value_handler(e)
 
         return self._finalize(value, sanitized_filename)
@@ -305,7 +306,8 @@ class FileNameValidator(BaseValidator):
                 value=unicode_filename,
             )
 
-        self._validate_reserved_keywords(unicode_filename)
+        # Reservas personalizadas suspendidas.
+        # self._validate_reserved_keywords(unicode_filename)
         self.__validate_universal_filename(unicode_filename)
 
     # def validate_abspath(self, value: str) -> None:

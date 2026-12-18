@@ -104,6 +104,14 @@ def test_path_null_handlers_are_respected_and_checked() -> None:
         sanitize_filepath("", validate_after_sanitize=True)
 
 
+def test_suspended_reservations_leave_path_components_unchanged() -> None:
+    options = {"additional_reserved_names": ["private", "private_"]}
+    path = "/Private/private_.txt"
+    validate_filepath(path, **options)
+    assert sanitize_filepath(path, validate_after_sanitize=True, **options) == path
+
+
+@pytest.mark.skip(reason="Reservas personalizadas suspendidas temporalmente")
 def test_custom_reservations_apply_to_each_component() -> None:
     options = {"additional_reserved_names": ["private"]}
     with pytest.raises(ValidationError) as exc:

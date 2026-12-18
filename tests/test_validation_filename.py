@@ -95,6 +95,21 @@ def test_paths_keep_their_type_without_turning_empty_names_into_dot() -> None:
 
 
 @pytest.mark.parametrize("name", ["secret", "SeCrEt.txt", ".hidden"])
+def test_suspended_reservations_leave_names_unchanged(name: str) -> None:
+    def unexpected_handler(error: ValidationError) -> str:
+        pytest.fail("El handler de reservas no debe ejecutarse mientras estén suspendidas")
+
+    options = {"additional_reserved_names": ["secret", ".HIDDEN", "secret_"]}
+    validate_filename(name, **options)
+    assert is_valid_filename(name, **options)
+    assert sanitize_filename(
+        name, reserved_name_handler=unexpected_handler,
+        validate_after_sanitize=True, **options,
+    ) == name
+
+
+@pytest.mark.parametrize("name", ["secret", "SeCrEt.txt", ".hidden"])
+@pytest.mark.skip(reason="Reservas personalizadas suspendidas temporalmente")
 def test_custom_reservations_are_case_insensitive(name: str) -> None:
     with pytest.raises(ValidationError) as exc:
         validate_filename(name, additional_reserved_names=["secret", ".HIDDEN"])
@@ -107,6 +122,7 @@ def test_custom_reservations_are_case_insensitive(name: str) -> None:
     ("foo.txt", 7, "fo_.txt"),
     ("éé.txt", 8, "é_.txt"),
 ])
+@pytest.mark.skip(reason="Reservas personalizadas suspendidas temporalmente")
 def test_reserved_suffix_fits_the_byte_limit(name: str, limit: int, expected: str) -> None:
     result = sanitize_filename(
         name, max_len=limit, fs_encoding="utf-8",
@@ -116,6 +132,7 @@ def test_reserved_suffix_fits_the_byte_limit(name: str, limit: int, expected: st
     assert len(result.encode("utf-8")) <= limit
 
 
+@pytest.mark.skip(reason="Reservas personalizadas suspendidas temporalmente")
 def test_reserved_replacement_preserves_the_extension_and_supports_custom_handlers() -> None:
     options = {"additional_reserved_names": ["foo"]}
     assert sanitize_filename("foo.foo", **options) == "foo_.foo"

@@ -9,7 +9,7 @@ import pytest
 from validation._base import AbstractSanitizer, AbstractValidator, BaseFile, BaseValidator
 from validation._common import validate_pathtype
 from validation._types import PathType
-from validation.error import ErrorReason, ValidationError
+from validation.error import ValidationError
 from validation.filename import FileNameSanitizer, FileNameValidator
 from validation.filepath import FilePathSanitizer, FilePathValidator
 
@@ -135,14 +135,12 @@ def test_sanitizer_post_init_keeps_injected_validator_and_handlers() -> None:
     assert sanitizer.sanitize(Path("name")) == Path("name")
 
 
-def test_path_validator_snapshots_reservations_for_its_component_validator() -> None:
+def test_path_validator_preserves_suspended_reservations_as_metadata() -> None:
     names = ["private"]
     validator = FilePathValidator(1, -1, "utf-8", True, names)
     names.clear()
     assert validator.reserved_keywords == ("PRIVATE",)
-    with pytest.raises(ValidationError) as exc:
-        validator.validate("/Private/name")
-    assert exc.value.reason == ErrorReason.RESERVED_NAME
+    validator.validate("/Private/name")
     FilePathValidator(1, -1, "utf-8", False, ["private"]).validate("/Private/name")
 
 

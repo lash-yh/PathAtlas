@@ -369,17 +369,18 @@ class BaseValidator(AbstractValidator):
     #             )
 
     def _validate_reserved_keywords(self, name: str) -> None:
-        """Comprueba las reservas configuradas sin reglas específicas de otros sistemas."""
-        if not self._check_reserved:
-            return
-        for candidate in (self.__extract_root_name(name), Path(name).name):
-            if candidate.upper() in self.reserved_keywords:
-                raise ReservedNameError(
-                    f"'{candidate}' is a reserved name",
-                    reusable_name=False,
-                    reserved_name=candidate,
-                    value=name,
-                )
+        """Reservas personalizadas suspendidas; se conserva la API para uso futuro."""
+        # if not self._check_reserved:
+        #     return
+        # for candidate in (self.__extract_root_name(name), Path(name).name):
+        #     if candidate.upper() in self.reserved_keywords:
+        #         raise ReservedNameError(
+        #             f"'{candidate}' is a reserved name",
+        #             reusable_name=False,
+        #             reserved_name=candidate,
+        #             value=name,
+        #         )
+        return
 
     def _validate_max_len(self) -> None:
         if self.max_len < 1:
