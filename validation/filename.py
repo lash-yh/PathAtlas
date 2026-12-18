@@ -8,12 +8,12 @@ from typing import Optional, Final
 from ._base import AbstractSanitizer, AbstractValidator, BaseFile, BaseValidator
 from ._common import findall_to_str, to_str, truncate_str, validate_pathtype#, is_nt_abspath
 from ._const import DEFAULT_MIN_LEN, INVALID_CHAR_ERR_MSG_TMPL #, Platform
+from ._const import _resolve_max_len, get_limits_bytes_name
 from ._types import PathType#, PlatformType
-from .error import ErrorAttrKey, ErrorReason, InvalidCharError, ValidationError
+from .error import ErrorReason, InvalidCharError, ValidationError# , ErrorAttrKey
 from .handler import ReservedNameHandler, ValidationErrorHandler
 
 
-_DEFAULT_MAX_FILENAME_LEN: Final = 255
 _RE_INVALID_FILENAME: Final = re.compile(
     f"[{re.escape(BaseFile._INVALID_FILENAME_CHARS):s}]", re.UNICODE
 )
@@ -31,7 +31,7 @@ class FileNameSanitizer(AbstractSanitizer):
 
     def __init__(
         self,
-        max_len: int = _DEFAULT_MAX_FILENAME_LEN,
+        max_len: int = -1,
         fs_encoding: Optional[str] = None,
         # platform: Optional[PlatformType] = None,
         null_value_handler: Optional[ValidationErrorHandler] = None,
@@ -39,11 +39,17 @@ class FileNameSanitizer(AbstractSanitizer):
         additional_reserved_names: Optional[Sequence[str]] = None,
         validate_after_sanitize: bool = False,
         validator: Optional[AbstractValidator] = None,
+        directory: Path | None = None,
     ) -> None:
+        directory = Path.cwd() if directory is None else directory
+        limit = get_limits_bytes_name(directory)
+        max_len = _resolve_max_len(max_len, limit)
+
         if validator:
             fname_validator = validator
         else:
             fname_validator = FileNameValidator(
+                directory=directory,
                 min_len=DEFAULT_MIN_LEN,
                 max_len=max_len,
                 fs_encoding=fs_encoding,
@@ -60,6 +66,7 @@ class FileNameSanitizer(AbstractSanitizer):
             additional_reserved_names=additional_reserved_names,
             # platform=platform,
             validate_after_sanitize=validate_after_sanitize,
+            platform_max_len=max_len,
             validator=fname_validator,
         )
 
@@ -224,13 +231,19 @@ class FileNameValidator(BaseValidator):
     def __init__(
         self,
         min_len: int = DEFAULT_MIN_LEN,
-        max_len: int = _DEFAULT_MAX_FILENAME_LEN,
+        max_len: int = -1,
         fs_encoding: Optional[str] = None,
         # platform: Optional[PlatformType] = None,
         check_reserved: bool = True,
         additional_reserved_names: Optional[Sequence[str]] = None,
+        directory: Path | None = None,
     ) -> None:
+        directory = Path.cwd() if directory is None else directory
+        limit = get_limits_bytes_name(directory)
+        max_len = _resolve_max_len(max_len, limit)
+
         super().__init__(
+            platform_max_len=max_len,
             min_len=min_len,
             max_len=max_len,
             fs_encoding=fs_encoding,
@@ -379,10 +392,11 @@ def validate_filename(
     filename: PathType,
     # platform: Optional[PlatformType] = None,
     min_len: int = DEFAULT_MIN_LEN,
-    max_len: int = _DEFAULT_MAX_FILENAME_LEN,
+    max_len: int = -1,
     fs_encoding: Optional[str] = None,
     check_reserved: bool = True,
     additional_reserved_names: Optional[Sequence[str]] = None,
+    directory: Path | None = None,
 ) -> None:
     # """Verifying whether the ``filename`` is a valid file name or not.
     #
@@ -437,12 +451,13 @@ def validate_filename(
 
     """Valida un nombre Linux, sus caracteres y su longitud en bytes.
 
-    max_len vale 255 por defecto; additional_reserved_names contiene reservas
-    personalizadas sin distinguir mayúsculas. No recibe rutas completas."""
+    max_len se consulta al sistema de archivos por defecto; additional_reserved_names se conserva para uso futuro
+    y actualmente no restringe nombres. No recibe rutas completas."""
 
     FileNameValidator(
         # platform=platform,
         min_len=min_len,
+        directory=directory,
         max_len=max_len,
         fs_encoding=fs_encoding,
         check_reserved=check_reserved,
@@ -458,6 +473,7 @@ def is_valid_filename(
     fs_encoding: Optional[str] = None,
     check_reserved: bool = True,
     additional_reserved_names: Optional[Sequence[str]] = None,
+    directory: Path | None = None,
 ) -> bool:
     # """Check whether the ``filename`` is a valid name or not.
     #
@@ -474,13 +490,14 @@ def is_valid_filename(
     #     :py:func:`.validate_filename()`
     # """
 
-    """Devuelve si un nombre cumple las reglas Linux y las reservas configuradas.
+    """Devuelve si un nombre cumple las reglas Linux; las reservas están suspendidas.
 
-    max_len=None utiliza el límite de la base (4096 bytes)."""
+    max_len=None consulta el límite de nombres del sistema de archivos."""
 
     return FileNameValidator(
         # platform=platform,
         min_len=min_len,
+        directory=directory,
         max_len=-1 if max_len is None else max_len,
         fs_encoding=fs_encoding,
         check_reserved=check_reserved,
@@ -492,13 +509,14 @@ def sanitize_filename(
     filename: PathType,
     replacement_text: str = "",
     # platform: Optional[PlatformType] = None,
-    max_len: Optional[int] = _DEFAULT_MAX_FILENAME_LEN,
+    max_len: Optional[int] = -1,
     fs_encoding: Optional[str] = None,
     check_reserved: Optional[bool] = None,
     null_value_handler: Optional[ValidationErrorHandler] = None,
     reserved_name_handler: Optional[ValidationErrorHandler] = None,
     additional_reserved_names: Optional[Sequence[str]] = None,
     validate_after_sanitize: bool = False,
+    directory: Path | None = None,
 ) -> PathType:
     # """Make a valid filename from a string.
     #
@@ -570,8 +588,8 @@ def sanitize_filename(
 
     """Limpia y recorta un nombre por bytes conservando espacios y signos Linux.
 
-    max_len vale 255 por defecto. Los handlers resuelven valores vacíos y
-    reservas personalizadas; validate_after_sanitize comprueba el resultado.
+    max_len se consulta al sistema de archivos por defecto. Los handlers resuelven valores vacíos y
+    reservas están suspendidas; validate_after_sanitize comprueba el resultado.
     Una entrada Path que quede vacía genera ValidationError."""
 
     if check_reserved is not None:
@@ -585,6 +603,7 @@ def sanitize_filename(
 
     return FileNameSanitizer(
         # platform=platform,
+        directory=directory,
         max_len=-1 if max_len is None else max_len,
         fs_encoding=fs_encoding,
         null_value_handler=null_value_handler,

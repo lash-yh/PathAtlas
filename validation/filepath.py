@@ -21,6 +21,7 @@ from ._const import ( # _NTFS_RESERVED_FILE_NAMES,
                       # Platform
                       )
 from .filename import FileNameSanitizer, FileNameValidator
+from ._const import _resolve_max_len, get_limit_bytes_path
 from ._types import PathType #, PlatformType
 from .error import ErrorAttrKey, ErrorReason, InvalidCharError, ReservedNameError, ValidationError
 from .handler import ReservedNameHandler, ValidationErrorHandler
@@ -50,11 +51,18 @@ class FilePathSanitizer(AbstractSanitizer):
         normalize: bool = True,
         validate_after_sanitize: bool = False,
         validator: Optional[AbstractValidator] = None,
+        directory: Path | None = None,
     ) -> None:
+        directory = Path.cwd() if directory is None else directory
+        limit = get_limit_bytes_path(directory)
+        limit = None if limit is None else limit - 1
+        max_len = _resolve_max_len(max_len, limit)
+
         if validator:
             fpath_validator = validator
         else:
             fpath_validator = FilePathValidator(
+                directory=directory,
                 min_len=DEFAULT_MIN_LEN,
                 max_len=max_len,
                 fs_encoding=fs_encoding,
@@ -65,6 +73,7 @@ class FilePathSanitizer(AbstractSanitizer):
         super().__init__(
             max_len=max_len,
             fs_encoding=fs_encoding,
+            platform_max_len=max_len,
             validator=fpath_validator,
             null_value_handler=null_value_handler,
             reserved_name_handler=reserved_name_handler,
@@ -84,7 +93,7 @@ class FilePathSanitizer(AbstractSanitizer):
             # # platform=self.platform,
             # validate_after_sanitize=validate_after_sanitize,
         # )
-        object.__setattr__(self, '_FilePathSanitizer__fname_sanitizer', FileNameSanitizer(fs_encoding=fs_encoding, null_value_handler=null_value_handler, reserved_name_handler=reserved_name_handler, additional_reserved_names=additional_reserved_names, validate_after_sanitize=validate_after_sanitize))
+        object.__setattr__(self, '_FilePathSanitizer__fname_sanitizer', FileNameSanitizer(directory=directory, fs_encoding=fs_encoding, null_value_handler=null_value_handler, reserved_name_handler=reserved_name_handler, additional_reserved_names=additional_reserved_names, validate_after_sanitize=validate_after_sanitize))
         # self.__normalize = normalize
         object.__setattr__(self, '_FilePathSanitizer__normalize', normalize)
 
@@ -288,9 +297,15 @@ class FilePathValidator(BaseValidator):
         fs_encoding: Optional[str] = None,
         check_reserved: bool = True,
         additional_reserved_names: Optional[Sequence[str]] = None,
+        directory: Path | None = None,
     ) -> None:
+        directory = Path.cwd() if directory is None else directory
+        limit = get_limit_bytes_path(directory)
+        limit = None if limit is None else limit - 1
+        max_len = _resolve_max_len(max_len, limit)
+
         FilePathValidator.__post_init__(
-            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names
+            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names, directory
         )
 
     def __post_init__(
@@ -300,11 +315,14 @@ class FilePathValidator(BaseValidator):
         fs_encoding: Optional[str],
         check_reserved: bool,
         additional_reserved_names: Optional[Sequence[str]],
+        directory: Path | None = None,
     ) -> None:
         BaseValidator.__init__(
-            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names
+            self, min_len, max_len, fs_encoding, check_reserved, additional_reserved_names,
+            platform_max_len=max_len,
         )
         object.__setattr__(self, "_FilePathValidator__fname_validator", FileNameValidator(
+            directory=directory,
             fs_encoding=self._fs_encoding,
             check_reserved=check_reserved,
             additional_reserved_names=self._additional_reserved_names,
@@ -460,6 +478,7 @@ def validate_filepath(
     fs_encoding: Optional[str] = None,
     check_reserved: bool = True,
     additional_reserved_names: Optional[Sequence[str]] = None,
+    directory: Path | None = None,
 ) -> None:
     # """Verifying whether the ``file_path`` is a valid file path or not.
     #
@@ -518,6 +537,7 @@ def validate_filepath(
     FilePathValidator(
         # platform=platform,
         min_len=min_len,
+        directory=directory,
         max_len=-1 if max_len is None else max_len,
         fs_encoding=fs_encoding,
         check_reserved=check_reserved,
@@ -533,6 +553,7 @@ def is_valid_filepath(
     fs_encoding: Optional[str] = None,
     check_reserved: bool = True,
     additional_reserved_names: Optional[Sequence[str]] = None,
+    directory: Path | None = None,
 ) -> bool:
     # """Check whether the ``file_path`` is a valid name or not.
     #
@@ -556,6 +577,7 @@ def is_valid_filepath(
     return FilePathValidator(
         # platform=platform,
         min_len=min_len,
+        directory=directory,
         max_len=-1 if max_len is None else max_len,
         fs_encoding=fs_encoding,
         check_reserved=check_reserved,
@@ -575,6 +597,7 @@ def sanitize_filepath(
     additional_reserved_names: Optional[Sequence[str]] = None,
     normalize: bool = True,
     validate_after_sanitize: bool = False,
+    directory: Path | None = None,
 ) -> PathType:
     # """Make a valid file path from a string.
     #
@@ -656,7 +679,7 @@ def sanitize_filepath(
     """Limpia componentes de una ruta Linux conservando su raíz y barras invertidas.
 
     normalize aplica os.path.normpath; los nombres se recortan a 255 bytes.
-    max_len limita la ruta completa (4096 por defecto): si se supera, genera
+    max_len limita la ruta completa (consultado al sistema por defecto): si se supera, genera
     ValidationError sin recortar la ruta completa. Los handlers resuelven
     valores vacíos y reservas personalizadas. validate_after_sanitize comprueba
     el resultado. Una entrada Path que quede vacía genera ValidationError."""
@@ -672,6 +695,7 @@ def sanitize_filepath(
 
     return FilePathSanitizer(
         # platform=platform,
+        directory=directory,
         max_len=-1 if max_len is None else max_len,
         fs_encoding=fs_encoding,
         normalize=normalize,

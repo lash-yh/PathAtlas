@@ -51,7 +51,6 @@ def test_helpers_and_handlers() -> None:
         raise_error(error)
 
 
-@pytest.mark.xfail(strict=True, reason='Boolean wrapper defaults to 4096 bytes, validator to 255')
 def test_boolean_and_class_agree_on_default_limit() -> None:
     name = 'a' * 256
     assert is_valid_filename(name) == FileNameValidator().is_valid(name)

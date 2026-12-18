@@ -9,9 +9,9 @@ from typing import Optional, Final
 from pathlib import Path
 
 from ._common import unprintable_ascii_chars #, normalize_platform
-from ._const import DEFAULT_MIN_LEN #, Platform
+from ._const import _resolve_max_len, get_limit_bytes_path, DEFAULT_MIN_LEN #, Platform
 from ._types import PathType #, PlatformType
-# from .error import  ValidationError #, ReservedNameError
+# from .error import ValidationError #, ReservedNameError
 from .error import ReservedNameError, ValidationError
 from .handler import NullValueHandler, ReservedNameHandler, ValidationErrorHandler
 
@@ -98,7 +98,7 @@ class BaseFile:
         names = () if additional_reserved_names is None else additional_reserved_names
         object.__setattr__(self, "_additional_reserved_names", tuple(n.upper() for n in names))
         limit = self._get_platform_max_len() if platform_max_len is None else platform_max_len
-        effective_max_len = limit if max_len <= 0 else min(max_len, limit)
+        effective_max_len = _resolve_max_len(max_len, limit)
         object.__setattr__(self, "_max_len", effective_max_len)
         object.__setattr__(self, "_fs_encoding", fs_encoding or sys.getfilesystemencoding())
 
@@ -126,8 +126,9 @@ class BaseFile:
     #
     #     return self.platform == Platform.MACOS
 
-    def _get_platform_max_len(self) -> int:
-        return 4096
+    def _get_platform_max_len(self) -> int | None:
+        limit = get_limit_bytes_path(Path.cwd())
+        return None if limit is None else limit - 1
 
 class AbstractValidator(BaseFile, metaclass=abc.ABCMeta):
     __slots__ = ("_check_reserved",)

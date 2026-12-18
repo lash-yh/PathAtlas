@@ -59,7 +59,7 @@ def test_instances_are_slotted_and_configuration_is_frozen(factory: Callable[[],
         instance._max_len = 10
     with pytest.raises(FrozenInstanceError):
         del instance._fs_encoding
-    assert instance.max_len in (255, 4096)
+    assert instance.max_len in (255, 4095)
 
 
 @pytest.mark.parametrize("factory", FACTORIES)
@@ -80,7 +80,7 @@ def test_constants_are_class_attributes_and_not_instance_fields() -> None:
 
 
 @pytest.mark.parametrize(("requested", "limit", "expected"), [
-    (-1, None, 4096), (0, None, 4096), (5000, None, 4096),
+    (-1, None, 4095), (0, None, 4095), (5000, None, 4095),
     (100, None, 100), (100, 80, 80), (-1, 80, 80),
 ])
 def test_post_init_preserves_effective_limits(
