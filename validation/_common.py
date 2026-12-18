@@ -138,7 +138,16 @@ def findall_to_str(match: list[Any]) -> str:
     return "".join(uniq_list)
 
 def truncate_str(text: str, encoding: str, max_bytes: int) -> str:
+    """Recorta por bytes y descarta el carácter incompleto al final."""
+    if max_bytes < 0:
+        raise ValueError("max_bytes must be greater or equal to zero")
+    if max_bytes == 0:
+        return ""
+
     str_bytes = text.encode(encoding)
+    if len(str_bytes) <= max_bytes:
+        return text
+
     str_bytes = str_bytes[:max_bytes]
     # last char might be malformed, ignore it
     return str_bytes.decode(encoding, errors="ignore")

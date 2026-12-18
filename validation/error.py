@@ -138,10 +138,7 @@ class ValidationError(ValueError):
         self.__fs_encoding: Optional[str] = kwargs.pop(ErrorAttrKey.FS_ENCODING, None)
         self.__value: Optional[str] = kwargs.pop(ErrorAttrKey.VALUE, None)
 
-        try:
-            super().__init__(*args[0], **kwargs)
-        except IndexError:
-            super().__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
     def as_slog(self) -> dict[str, str]:
         """Return a dictionary representation of the error.
@@ -162,7 +159,7 @@ class ValidationError(ValueError):
             slog[ErrorAttrKey.REUSABLE_NAME] = str(self.__reusable_name)
         if self.__fs_encoding:
             slog[ErrorAttrKey.FS_ENCODING] = self.__fs_encoding
-        if self.__byte_count:
+        if self.__byte_count is not None:
             slog[ErrorAttrKey.BYTE_COUNT] = str(self.__byte_count)
         if self.__value:
             slog[ErrorAttrKey.VALUE] = self.__value
@@ -206,7 +203,7 @@ class NullNameError(ValidationError):
     def __init__(self, *args, **kwargs) -> None:  # type: ignore
         kwargs[ErrorAttrKey.REASON] = ErrorReason.NULL_NAME
 
-        super().__init__(args, **kwargs)
+        super().__init__(*args, **kwargs)
 
 
 class InvalidCharError(ValidationError):
@@ -217,7 +214,7 @@ class InvalidCharError(ValidationError):
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         kwargs[ErrorAttrKey.REASON] = ErrorReason.INVALID_CHARACTER
 
-        super().__init__(args, **kwargs)
+        super().__init__(*args, **kwargs)
 
 
 class ReservedNameError(ValidationError):
@@ -228,7 +225,7 @@ class ReservedNameError(ValidationError):
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         kwargs[ErrorAttrKey.REASON] = ErrorReason.RESERVED_NAME
 
-        super().__init__(args, **kwargs)
+        super().__init__(*args, **kwargs)
 
 
 class ValidReservedNameError(ReservedNameError):
@@ -240,7 +237,7 @@ class ValidReservedNameError(ReservedNameError):
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         kwargs[ErrorAttrKey.REUSABLE_NAME] = True
 
-        super().__init__(args, **kwargs)
+        super().__init__(*args, **kwargs)
 
 
 class InvalidReservedNameError(ReservedNameError):
@@ -252,4 +249,4 @@ class InvalidReservedNameError(ReservedNameError):
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         kwargs[ErrorAttrKey.REUSABLE_NAME] = False
 
-        super().__init__(args, **kwargs)
+        super().__init__(*args, **kwargs)

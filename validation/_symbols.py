@@ -1,3 +1,7 @@
+"""Módulo retirado del flujo activo; la normalización reside en utils.text_utils.
+
+Se conserva como referencia histórica; no se importa desde validadores ni pruebas.
+"""
 import re
 from collections.abc import Sequence
 from typing import Final
