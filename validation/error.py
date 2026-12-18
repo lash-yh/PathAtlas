@@ -1,8 +1,6 @@
 import enum
 from typing import Final, Optional
 
-# from ._const import Platform
-
 
 def _to_error_code(code: int) -> str:
     return f"PV{code:04d}"
@@ -12,7 +10,6 @@ class ErrorAttrKey:
     BYTE_COUNT: Final = "byte_count"
     DESCRIPTION: Final = "description"
     FS_ENCODING: Final = "fs_encoding"
-    # PLATFORM: Final = "platform"
     REASON: Final = "reason"
     RESERVED_NAME: Final = "reserved_name"
     REUSABLE_NAME: Final = "reusable_name"
@@ -86,13 +83,6 @@ class ValidationError(ValueError):
     Exception class of validation errors.
     """
 
-    # @property
-    # def platform(self) -> Optional[Platform]:
-    #     """
-    #     :py:class:`~pathvalidate.Platform`: Platform information.
-    #     """
-    #     return self.__platform
-
     @property
     def reason(self) -> ErrorReason:
         """
@@ -131,7 +121,6 @@ class ValidationError(ValueError):
 
         self.__reason: ErrorReason = kwargs.pop(ErrorAttrKey.REASON)
         self.__byte_count: Optional[int] = kwargs.pop(ErrorAttrKey.BYTE_COUNT, None)
-        # self.__platform: Optional[Platform] = kwargs.pop(ErrorAttrKey.PLATFORM, None)
         self.__description: Optional[str] = kwargs.pop(ErrorAttrKey.DESCRIPTION, None)
         self.__reserved_name: str = kwargs.pop(ErrorAttrKey.RESERVED_NAME, "")
         self.__reusable_name: Optional[bool] = kwargs.pop(ErrorAttrKey.REUSABLE_NAME, None)
@@ -151,8 +140,6 @@ class ValidationError(ValueError):
             "code": self.reason.code,
             ErrorAttrKey.DESCRIPTION: self.reason.description,
         }
-        # if self.platform:
-        #     slog[ErrorAttrKey.PLATFORM] = self.platform.value
         if self.description:
             slog[ErrorAttrKey.DESCRIPTION] = self.description
         if self.__reusable_name is not None:
@@ -173,8 +160,6 @@ class ValidationError(ValueError):
         if Exception.__str__(self):
             item_list.append(Exception.__str__(self))
 
-        # if self.platform:
-        #     item_list.append(f"{ErrorAttrKey.PLATFORM}={self.platform.value}")
         if self.description:
             item_list.append(f"{ErrorAttrKey.DESCRIPTION}={self.description}")
         if self.__reusable_name is not None:

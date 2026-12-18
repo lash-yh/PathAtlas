@@ -1,13 +1,9 @@
-# import ntpath
-# import platform
 import re
 import string
-# import sys
 from pathlib import PurePath
 from typing import Any, Final, Optional
 
-# from ._const import Platform
-from ._types import PathType #, PlatformType
+from ._types import PathType
 from .error import ErrorReason, ValidationError, InvalidCharError
 
 _RE_WHITESPACE: Final = re.compile(r"^[\s]+$")
@@ -30,19 +26,6 @@ def to_str(name: PathType):
         return str(name)
     return name
 
-# probablemente solo sea para windows
-
-# def is_nt_abspath(value: str) -> bool:
-#     ver_info = sys.version_info[:2]
-#     if ver_info <= (3, 10):
-#         if value.startswith("\\\\"):
-#             return True
-#     elif ver_info >= (3, 13):
-#         return ntpath.isabs(value)
-#
-#     drive, _tail = ntpath.splitdrive(value)
-#
-#     return ntpath.isabs(value) and len(drive) > 0
 
 def is_null_string(value: Any) -> bool:
     if value is None:
@@ -105,33 +88,6 @@ def replace_ansi_escape(text: str, replace_text: str = "") -> str:
     except (TypeError, AttributeError):
         raise TypeError("text must be a string")
 
-# Only Linux
-# def normalize_platform(name: Optional[PlatformType]) -> Platform:
-#
-#      if isinstance(name, Platform):
-#          return name
-#
-#      if not name:
-#          return Platform.UNIVERSAL
-#
-#      platform_str = name.strip().casefold()
-#
-#      if platform_str == "posix":
-#          return Platform.POSIX
-#
-#      if platform_str == "auto":
-#          platform_str = platform.system().casefold()
-#
-#      if platform_str in ["linux"]:
-#         return Platform.LINUX
-#
-#      if platform_str and platform_str.startswith("win"):
-#          return Platform.WINDOWS
-#
-#      if platform_str in ["mac", "macos", "darwin"]:
-#          return Platform.MACOS
-#
-#      return Platform.UNIVERSAL
 
 def findall_to_str(match: list[Any]) -> str:
     uniq_list = {repr(text) for text in match}
