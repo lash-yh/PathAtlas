@@ -11,6 +11,11 @@ def scanner_structure_directories(
     base_path: Path, ignore_list: Collection[str] = (),
     structure_path: Path | None = None,
 ) -> None:
+    """Escanea y guarda la instantánea convirtiendo las entradas relativas a absolutas."""
+    if not base_path.is_absolute():
+        base_path = base_path.resolve()
+    if structure_path is not None and not structure_path.is_absolute():
+        structure_path = structure_path.resolve()
     if not base_path.exists() or not base_path.is_dir():
         raise FileNotFoundError(f"La ruta no existe o no es un directorio: {base_path}")
 

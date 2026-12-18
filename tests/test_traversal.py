@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -9,6 +10,67 @@ from core.traversal import (
     get_name_directories,
     get_name_files,
 )
+
+
+@pytest.mark.parametrize("relative_source", [".", "Raiz", "Raiz/Mi Carpeta/.."])
+@pytest.mark.parametrize("only_pending", [True, False])
+def test_relative_sources_yield_absolute_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    relative_source: str, only_pending: bool,
+) -> None:
+    root = tmp_path / "Raiz"
+    directory = root / "Mi Carpeta"
+    directory.mkdir(parents=True)
+    file = directory / "Mi Archivo.TXT"
+    file.touch()
+    clean_file = root / "limpio.txt"
+    clean_file.touch()
+    ignored = root / "Ignorada"
+    ignored.mkdir()
+    (ignored / "Archivo Ignorado.TXT").touch()
+    hidden = root / ".Oculta"
+    hidden.mkdir()
+    (hidden / "Archivo Oculto.TXT").touch()
+    monkeypatch.chdir(root if relative_source == "." else tmp_path)
+
+    files = list(get_name_files(
+        Path(relative_source), {"Ignorada"}, only_pending=only_pending,
+    ))
+    directories = list(get_name_directories(
+        Path(relative_source), {"Ignorada"}, only_pending=only_pending,
+    ))
+
+    assert set(files) == ({file} if only_pending else {file, clean_file})
+    assert directories == [directory]
+    assert all(path.is_absolute() for path in [*files, *directories])
+
+
+@pytest.mark.parametrize("relative_source", [".", "Raiz", "Raiz/Mi Carpeta/.."])
+def test_directory_tree_traverses_relative_sources_as_absolute_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative_source: str,
+) -> None:
+    root = tmp_path / "Raiz"
+    directory = root / "Mi Carpeta"
+    directory.mkdir(parents=True)
+    (directory / "Mi Archivo.TXT").touch()
+    ignored = root / "Ignorada"
+    ignored.mkdir()
+    (ignored / "Archivo Ignorado.TXT").touch()
+    monkeypatch.chdir(root if relative_source == "." else tmp_path)
+    original_iterdir = Path.iterdir
+    visited: list[Path] = []
+
+    def absolute_iterdir(path: Path) -> Iterator[Path]:
+        visited.append(path)
+        assert path.is_absolute()
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", absolute_iterdir)
+
+    assert build_directory_tree(Path(relative_source), {"Ignorada"}) == {
+        "Mi Carpeta": {"Mi Archivo.TXT": None},
+    }
+    assert visited == [root, directory]
 
 
 @pytest.mark.parametrize("relative_parent", [".", "contenedor"])

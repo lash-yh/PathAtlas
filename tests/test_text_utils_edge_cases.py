@@ -1,6 +1,5 @@
 """Casos límite de las tres funciones activas y su uso en renombrados."""
 
-import errno
 import importlib.util
 import logging
 import os
@@ -19,6 +18,7 @@ from core.actions import (
 from core.traversal import get_name_directories, get_name_files
 from utils import text_utils
 from utils.text_utils import clean_directory_name, clean_file_name, clean_name
+from validation.error import ErrorReason
 
 
 def _clean_file(name: str) -> str:
@@ -283,7 +283,7 @@ def test_compatibility_expansion_increases_encoded_name_length() -> None:
 
 
 @pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "execute"])
-def test_unicode_expansion_can_exceed_name_limit_without_collision(
+def test_unicode_expansion_is_rejected_when_name_limit_is_exceeded(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, dry_run: bool,
 ) -> None:
     if not hasattr(os, "pathconf"):
@@ -310,10 +310,7 @@ def test_unicode_expansion_can_exceed_name_limit_without_collision(
     assert source.read_text() == "conservar"
     assert (good if dry_run else tmp_path / "otro.txt").read_text() == "otro"
     errors = [record for record in caplog.records if record.levelno == logging.ERROR]
-    if errors:
-        assert len(errors) == 1
-        assert f"[Errno {errno.ENAMETOOLONG}]" in errors[0].getMessage()
-        assert str(source) in errors[0].getMessage()
-    else:
-        assert dry_run
-        assert any(getattr(record, "rename_target", None) == target for record in caplog.records)
+    assert len(errors) == 1
+    assert ErrorReason.INVALID_LENGTH.code in errors[0].getMessage()
+    assert str(source) in errors[0].getMessage()
+    assert not any(getattr(record, "rename_target", None) == target for record in caplog.records)

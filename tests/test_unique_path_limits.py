@@ -1,4 +1,4 @@
-"""Pruebas de colisiones numéricas, fallback aleatorio y longitud pendiente."""
+"""Colisiones y límites en bytes de nombres y rutas del sistema de archivos."""
 
 import errno
 import logging
@@ -14,6 +14,7 @@ from core.actions import (
     _MAX_UNIQUE_PATH_ATTEMPTS,
     _unique_path, rename_files_and_directories,
 )
+from validation.error import ErrorReason, ValidationError
 
 
 @pytest.fixture
@@ -146,18 +147,12 @@ def test_collision_suffix_exceeds_filesystem_name_limit(
 
     assert all(len(os.fsencode(path.name)) <= name_max for path in occupied)
     assert len(os.fsencode(invalid.name)) > name_max
-    # Esta aserción documenta el fallo actual, no el comportamiento deseado.
-    # Si pathlib suprime errores de stat, la creación debe revelar el fallo.
-    try:
-        result = _unique_path(base, is_directory=is_directory)
-    except OSError as error:
-        assert error.errno == errno.ENAMETOOLONG
-        assert error.filename == str(invalid)
-    else:
-        assert result == invalid
-        with pytest.raises(OSError) as caught:
-            result.mkdir() if is_directory else result.touch()
-        assert caught.value.errno == errno.ENAMETOOLONG
+    checked = mocker.spy(Path, "is_symlink")
+    with pytest.raises(ValidationError) as caught:
+        _unique_path(base, is_directory=is_directory)
+    assert caught.value.reason == ErrorReason.INVALID_LENGTH
+    assert caught.value.byte_count == len(os.fsencode(invalid.name))
+    assert all(call.args[0] != invalid for call in checked.call_args_list)
     assert all(path.exists() for path in occupied)
 
 
@@ -175,11 +170,10 @@ def test_multibyte_name_exceeds_limit_despite_fitting_character_count(
 
     assert len(invalid.name) <= name_max
     assert len(os.fsencode(invalid.name)) > name_max
-    # La operación final confirma el fallo incluso si pathlib oculta el error.
-    with pytest.raises(OSError) as caught:
-        result = _unique_path(base, is_directory=is_directory)
-        result.mkdir() if is_directory else result.touch()
-    assert caught.value.errno == errno.ENAMETOOLONG
+    with pytest.raises(ValidationError) as caught:
+        _unique_path(base, is_directory=is_directory)
+    assert caught.value.reason == ErrorReason.INVALID_LENGTH
+    assert caught.value.byte_count == len(os.fsencode(invalid.name))
 
 
 @pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "execute"])
@@ -206,7 +200,7 @@ def test_overlong_collision_skips_source_and_continues_batch(
     with caplog.at_level(logging.INFO):
         rename_files_and_directories([source, good_source], is_dry_run=dry_run)
 
-    # El error puede aparecer durante la validación o durante el renombrado.
+    # El candidato se rechaza al construir el plan, también durante la vista previa.
     assert source.exists()
     content = source / "contenido.txt" if is_directory else source
     assert content.read_text() == "original"
@@ -219,16 +213,10 @@ def test_overlong_collision_skips_source_and_continues_batch(
         assert not good_target.exists()
     invalid = source.with_name(f"{stem}(10){suffix}")
     error_records = [record for record in caplog.records if record.levelno == logging.ERROR]
-    if error_records:
-        assert len(error_records) == 1
-        assert str(source) in error_records[0].getMessage()
-        assert f"[Errno {errno.ENAMETOOLONG}]" in error_records[0].getMessage()
-    else:
-        assert dry_run
-        assert any(
-            getattr(record, "rename_target", None) == invalid
-            for record in caplog.records
-        )
+    assert len(error_records) == 1
+    assert str(source) in error_records[0].getMessage()
+    assert ErrorReason.INVALID_LENGTH.code in error_records[0].getMessage()
+    assert not any(getattr(record, "rename_target", None) == invalid for record in caplog.records)
 
 
 def test_persistent_collisions_stop_without_overwriting(
@@ -270,6 +258,10 @@ def test_reserved_collision_batch_uses_numbers_then_tokens(
 
     mocker.patch.object(Path, "is_symlink", return_value=False)
     mocker.patch.object(Path, "exists", return_value=False)
+    mocker.patch(
+        "validation._const.os.pathconf",
+        side_effect=lambda directory, key: {"PC_NAME_MAX": 255, "PC_PATH_MAX": 4096}[key],
+    )
     numbered = mocker.patch("core.actions.count", side_effect=counted_numbers)
 
     for counter in range(1, batch_size + 1):
@@ -384,6 +376,74 @@ def test_free_base_does_not_generate_token(tmp_path: Path, mocker: MockerFixture
     assert _unique_path(base) == base
     tokens.assert_not_called()
     numbered.assert_not_called()
+
+
+@pytest.mark.parametrize("is_directory", [False, True], ids=["file", "directory"])
+def test_overlong_free_base_is_rejected_before_filesystem_probes(
+    tmp_path: Path, name_max: int, mocker: MockerFixture, is_directory: bool,
+) -> None:
+    suffix = "" if is_directory else ".txt"
+    base = tmp_path / ("a" * (name_max + 1 - len(suffix)) + suffix)
+    checked = mocker.spy(Path, "is_symlink")
+    exists = mocker.spy(Path, "exists")
+
+    with pytest.raises(ValidationError) as caught:
+        _unique_path(base, is_directory=is_directory)
+
+    assert caught.value.reason == ErrorReason.INVALID_LENGTH
+    assert caught.value.byte_count == name_max + 1
+    checked.assert_not_called()
+    exists.assert_not_called()
+
+
+@pytest.mark.parametrize("collision", [True, False])
+@pytest.mark.parametrize("fits", [True, False])
+def test_full_path_limit_counts_bytes_and_null_terminator(
+    tmp_path: Path, mocker: MockerFixture, collision: bool, fits: bool,
+) -> None:
+    parent = tmp_path / "中文"
+    parent.mkdir()
+    base = parent / "archivo.txt"
+    if collision:
+        base.write_text("conservar")
+    candidate = parent / ("archivo(1).txt" if collision else base.name)
+    byte_count = len(os.fsencode(candidate))
+    allowed_bytes = byte_count if fits else byte_count - 1
+
+    def pathconf(directory: Path, key: str) -> int:
+        assert directory == parent
+        return {"PC_NAME_MAX": 255, "PC_PATH_MAX": allowed_bytes + 1}[key]
+
+    query = mocker.patch("validation._const.os.pathconf", side_effect=pathconf)
+    checked = mocker.spy(Path, "is_symlink")
+    if fits:
+        assert _unique_path(base) == candidate
+    else:
+        with pytest.raises(ValidationError) as caught:
+            _unique_path(base)
+        assert caught.value.reason == ErrorReason.INVALID_LENGTH
+        assert caught.value.byte_count == byte_count
+        assert "file path is too long" in str(caught.value)
+        assert all(call.args[0] != candidate for call in checked.call_args_list)
+    assert query.call_args_list == [
+        mocker.call(parent, "PC_NAME_MAX"), mocker.call(parent, "PC_PATH_MAX"),
+    ]
+    if collision:
+        assert base.read_text() == "conservar"
+
+
+@pytest.mark.parametrize("unavailable", ["PC_NAME_MAX", "PC_PATH_MAX"])
+def test_unavailable_filesystem_limit_rejects_candidate_without_guessing(
+    tmp_path: Path, mocker: MockerFixture, unavailable: str,
+) -> None:
+    def pathconf(directory: Path, key: str) -> int:
+        return -1 if key == unavailable else {"PC_NAME_MAX": 255, "PC_PATH_MAX": 4096}[key]
+
+    mocker.patch("validation._const.os.pathconf", side_effect=pathconf)
+    checked = mocker.spy(Path, "is_symlink")
+    with pytest.raises(ValueError, match="filesystem limit unavailable"):
+        _unique_path(tmp_path / "archivo.txt")
+    checked.assert_not_called()
 
 
 def test_late_collision_keeps_planned_token_without_retrying(

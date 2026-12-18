@@ -2,34 +2,67 @@
 
 import errno
 import logging
+import os
 import secrets
+import sys
 from collections.abc import Iterable
 from itertools import count, islice
 from pathlib import Path
 
 from utils.text_utils import clean_directory_name, clean_file_name
+from validation._const import (
+    _resolve_max_len, get_limit_bytes_path, get_limits_bytes_name,
+)
+from validation.error import ErrorReason, ValidationError
 
 
 _MAX_NUMBERED_PATH_ATTEMPTS = 50
 _MAX_UNIQUE_PATH_ATTEMPTS = 100
 
 
+def _absolute_entry_path(path: Path) -> Path:
+    """Resuelve la ruta relativa sin seguir un enlace simbólico en su nombre final."""
+    if path.is_absolute():
+        return path
+    if path.name == "..":
+        return path.resolve()
+    return path.parent.resolve() / path.name
+
+
 def _unique_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
     is_directory: bool = False,
 ) -> Path:
-    """Prueba 50 sufijos numéricos y después hasta 100 tokens aleatorios."""
-    reserved = reserved_paths if reserved_paths is not None else set()
-    if base_path not in reserved and not (base_path.is_symlink() or base_path.exists()):
-        return base_path
+    """Devuelve un destino absoluto con hasta 50 sufijos numéricos y 100 tokens."""
+    base_path = _absolute_entry_path(base_path)
+    reserved = {_absolute_entry_path(path) for path in (reserved_paths or ())}
+    return _unique_absolute_path(base_path, reserved, is_directory)
+
+
+def _unique_absolute_path(
+    base_path: Path, reserved: set[Path], is_directory: bool,
+    source_path: Path | None = None,
+) -> Path:
+    """Busca un destino absoluto dentro de los límites en bytes del directorio padre."""
+    name_max = _resolve_max_len(-1, get_limits_bytes_name(base_path.parent))
+    path_limit = get_limit_bytes_path(base_path.parent)
+    path_max = _resolve_max_len(-1, None if path_limit is None else path_limit - 1)
+    _validate_path_size(base_path, name_max, path_max)
+    if base_path not in reserved and not base_path.is_symlink():
+        if not base_path.exists() or (
+            source_path is not None and base_path.samefile(source_path)
+        ):
+            return base_path
     stem = base_path.name if is_directory else base_path.stem
     suffix = "" if is_directory else base_path.suffix
     for number in islice(count(1), _MAX_NUMBERED_PATH_ATTEMPTS):
         candidate = base_path.parent / f"{stem}({number}){suffix}"
+        _validate_path_size(candidate, name_max, path_max)
         if candidate not in reserved and not (candidate.is_symlink() or candidate.exists()):
             return candidate
     for _ in range(_MAX_UNIQUE_PATH_ATTEMPTS):
         candidate = base_path.parent / f"{stem}({secrets.token_hex(4)}){suffix}"
+        _validate_path_size(candidate, name_max, path_max)
         if candidate not in reserved and not (candidate.is_symlink() or candidate.exists()):
             return candidate
     raise FileExistsError(
@@ -40,14 +73,38 @@ def _unique_path(
     )
 
 
+def _validate_path_size(path: Path, name_max: int, path_max: int) -> None:
+    """Valida solo tamaños; conserva las reglas de normalización de text_utils."""
+    for value, limit, kind in (
+        (path.name, name_max, "filename"),
+        (str(path), path_max, "file path"),
+    ):
+        byte_count = len(os.fsencode(value))
+        if byte_count > limit:
+            raise ValidationError(
+                description=f"{kind} is too long: expected<={limit} bytes, actual={byte_count} bytes",
+                reason=ErrorReason.INVALID_LENGTH,
+                fs_encoding=sys.getfilesystemencoding(),
+                byte_count=byte_count,
+                value=value,
+            )
+
+
 def resolve_name_path(
     base_path: Path, reserved_paths: set[Path] | None = None,
 ) -> Path | None:
-    """Limpia el nombre y resuelve colisiones con disco y destinos reservados.
+    """Devuelve un destino absoluto tras limpiar el nombre y resolver colisiones.
 
     Omite enlaces simbólicos como origen. Un nombre vacío o inválido genera
     ValueError para que el plan lo registre y continúe con el resto del lote.
     """
+    base_path = _absolute_entry_path(base_path)
+    reserved = {_absolute_entry_path(path) for path in (reserved_paths or ())}
+    return _resolve_absolute_name_path(base_path, reserved)
+
+
+def _resolve_absolute_name_path(base_path: Path, reserved_paths: set[Path]) -> Path | None:
+    """Resuelve un nombre con las rutas del origen y las reservas ya absolutas."""
     if base_path.is_symlink():
         return None
 
@@ -67,28 +124,23 @@ def resolve_name_path(
     if  final_name.name == base_path.name:
         return final_name
 
-    if (
-        final_name not in (reserved_paths or set())
-        and not final_name.is_symlink()
-        and final_name.exists()
-        and final_name.samefile(base_path)
-    ):
-        return final_name
-
-    return _unique_path(final_name, reserved_paths, is_directory)
+    return _unique_absolute_path(final_name, reserved_paths, is_directory, base_path)
 
 
 def organize_for_depth_and_alphabetical(list_items: Iterable[Path]) -> list[Path]:
-    return sorted(list(list_items), key=lambda part: (-len(part.parts), part))
+    """Convierte a rutas absolutas y ordena de mayor profundidad a menor."""
+    absolute_items = (_absolute_entry_path(item) for item in list_items)
+    return sorted(absolute_items, key=lambda part: (-len(part.parts), part))
 
 
 def build_rename_plan(list_items: Iterable[Path]) -> list[tuple[Path, Path]]:
-    """Valida el lote antes de modificarlo y reserva los destinos válidos."""
+    """Valida el lote y reserva destinos, usando rutas absolutas en todo el plan."""
     plan: list[tuple[Path, Path]] = []
     reserved_paths: set[Path] = set()
     for item in list_items:
         try:
-            new_path = resolve_name_path(item, reserved_paths)
+            item = _absolute_entry_path(item)
+            new_path = _resolve_absolute_name_path(item, reserved_paths)
             if new_path and new_path != item:
                 reserved_paths.add(new_path)
                 plan.append((item, new_path))

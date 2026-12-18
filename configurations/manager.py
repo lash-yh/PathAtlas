@@ -8,7 +8,9 @@ from .validator import Config, validate_document
 
 
 def load_config(config_path: Path) -> Config:
-    """Lee y valida el archivo una vez para todo el recorrido."""
+    """Lee y valida el archivo una vez, convirtiendo su ruta relativa a absoluta."""
+    if not config_path.is_absolute():
+        config_path = config_path.resolve()
     with config_path.open('r', encoding='utf-8') as file:
         data = json.load(file)
 
